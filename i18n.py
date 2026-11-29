@@ -3132,6 +3132,36 @@ TR: dict[str, dict[str, str]] = {
         "be": "🃏 Патрэбны пытанне і адказ праз <code>|</code>: <code>/card add Пытанне | Адказ</code>",
         "en": "🃏 Need both question and answer, separated by <code>|</code>: <code>/card add Question | Answer</code>",
     },
+    "links.channels": {
+        "ru": "🔎 Нашёл публичные каналы. Среди найденных сначала идут каналы с большим числом подписчиков:",
+        "uk": "🔎 Знайшов публічні канали. Серед знайдених спочатку йдуть канали з більшою кількістю підписників:",
+        "be": "🔎 Знайшоў публічныя каналы. Сярод знойдзеных спачатку ідуць каналы з большай колькасцю падпісчыкаў:",
+        "en": "🔎 Here are public channels, ordered by subscriber count among the results found:",
+    },
+    "links.sites": {
+        "ru": "🔎 Нашёл подходящие сайты:",
+        "uk": "🔎 Знайшов відповідні сайти:",
+        "be": "🔎 Знайшоў прыдатныя сайты:",
+        "en": "🔎 Here are matching websites:",
+    },
+    "links.subs": {
+        "ru": "около {count} подписчиков",
+        "uk": "близько {count} підписників",
+        "be": "каля {count} падпісчыкаў",
+        "en": "about {count} subscribers",
+    },
+    "links.empty": {
+        "ru": "Не удалось найти и проверить подходящие ссылки. Уточни тему или попробуй чуть позже — поиск бывает временно недоступен.",
+        "uk": "Не вдалося знайти й перевірити відповідні посилання. Уточни тему або спробуй трохи пізніше — пошук інколи тимчасово недоступний.",
+        "be": "Не ўдалося знайсці і праверыць прыдатныя спасылкі. Удакладні тэму або паспрабуй крыху пазней — пошук часам часова недаступны.",
+        "en": "I couldn't find and verify matching links. Please narrow down the topic or try again later; search may be temporarily unavailable.",
+    },
+    "links.topic": {
+        "ru": "На какую тему найти канал или сайт? Например: «дай популярный канал с новостями» или «где скачать Blender».",
+        "uk": "На яку тему знайти канал або сайт? Наприклад: «порадь канал з новинами» або «де завантажити Blender».",
+        "be": "На якую тэму знайсці канал або сайт? Напрыклад: «знайдзі канал з навінамі» або «дзе спампаваць Blender».",
+        "en": "What topic should the channel or website cover? For example: “recommend a news channel” or “where to download Blender”.",
+    },
     "err.unknown_command": {
         "ru": (
             "🤔 Такой команды я не знаю. Посмотри /help или /tools — "

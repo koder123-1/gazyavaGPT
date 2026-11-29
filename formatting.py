@@ -381,6 +381,24 @@ def humanize_answer(text: str, *, code: bool = False) -> str:
         text = re.sub(r"\n{4,}", "\n\n\n", text)
         return text.strip()
 
+    # В адресах _ и ^ являются частью URL, а не математическими индексами.
+    # Сохраняем их перед преобразованием формул и markdown и возвращаем в конце.
+    urls: dict[str, str] = {}
+
+    def protect_url(match: re.Match[str]) -> str:
+        value = match.group(0)
+        suffix = ""
+        while value and (value[-1] in ".,;!?" or (value[-1] == ")" and value.count(")") > value.count("("))):
+            suffix = value[-1] + suffix
+            value = value[:-1]
+        token = "\ue000" + str(len(urls)) + "\ue001"
+        while token in text:
+            token += "\ue002"
+        urls[token] = value
+        return token + suffix
+
+    text = re.sub(r"https?://[^\s<>\"`]+", protect_url, text)
+
     text = re.sub(r"\$\$(.+?)\$\$", r"\1", text, flags=re.S)
     text = re.sub(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)", r"\1", text)
     for opener, closer in (("\\[", "\\]"), ("\\(", "\\)")):
@@ -416,6 +434,8 @@ def humanize_answer(text: str, *, code: bool = False) -> str:
     text = re.sub(r"\n[ \t]+\n", "\n\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = "\n".join(line.rstrip() for line in text.split("\n"))
+    for token, url in urls.items():
+        text = text.replace(token, url)
     return text.strip()
 
 
@@ -559,6 +579,10 @@ def _render_line(value: str) -> str:
     stripped = value.strip()
     if not stripped:
         return ""
+
+    if re.fullmatch(r"https?://[^\s<>\"]+", stripped):
+        url = escape(stripped, quote=True)
+        return f'<a href="{url}">{url}</a>'
 
     bullet = ""
     marker = re.match(r"^[•\-–—*]\s+(?P<rest>.+)$", stripped)

@@ -13,6 +13,7 @@ from typing import Any
 import aiohttp
 
 import alerts
+import links
 import providerhealth
 from aipool import ModelPool
 from config import (
@@ -325,6 +326,11 @@ class AIClient:
 
         Если передан image, запрос уходит в vision-модель (с запасными вариантами).
         """
+        # По просьбе о ресурсе отдаём найденные и проверенные адреса напрямую:
+        # ни одна модель (включая резерв) не может сочинить username или URL.
+        if image is None and links.wants_links(text):
+            return await links.answer(text, lang=task_lang or lang)
+
         if not self.configured:
             exc = AIError(
                 "ИИ не настроен: администратору нужно добавить ключ выбранного провайдера."
