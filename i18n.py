@@ -2538,12 +2538,18 @@ TR: dict[str, dict[str, str]] = {
             "⏳ <code>/timer 10м</code> — таймер (без аргумента 25 минут)\n"
             "📊 <code>/poll Вопрос | A | B</code> — опрос\n"
             "🃏 <code>/card add Вопрос | Ответ</code> — карточки для запоминания\n\n"
-            "<b>Учёба</b>\n"
+            "<b>Учёба и ИИ</b>\n"
             "🌍 <code>/translate en текст</code> — перевод\n"
             "✂️ <code>/summary текст</code> — краткий пересказ\n"
             "💡 <code>/explain текст</code> — объяснить просто\n"
-            "❓ <code>/quiz тема</code> — тест из 5 вопросов\n\n"
-            "<i>Утилиты запросы не тратят. Работают и в группах.</i>"
+            "❓ <code>/quiz тема</code> — тест из 5 вопросов\n"
+            "✍️ <code>/rewrite текст</code> — переписать яснее\n"
+            "🔎 <code>/proofread текст</code> — проверить ошибки\n"
+            "📧 <code>/email описание</code> — составить письмо\n"
+            "🗓 <code>/plan цель</code> — пошаговый план\n"
+            "💡 <code>/ideas тема</code> — 10 идей\n"
+            "🧭 <code>/outline тема</code> — структура текста\n\n"
+            "<i>Утилиты запросы не тратят; ИИ-команды тратят один запрос и работают в группах.</i>"
         ),
         "uk": (
             "🧰 <b>Інструменти</b>\n\n"
@@ -2572,12 +2578,18 @@ TR: dict[str, dict[str, str]] = {
             "⏳ <code>/timer 10х</code> — таймер (без аргументу 25 хвилин)\n"
             "📊 <code>/poll Питання | A | B</code> — опитування\n"
             "🃏 <code>/card add Питання | Відповідь</code> — картки для запам'ятовування\n\n"
-            "<b>Навчання</b>\n"
+            "<b>Навчання та ШІ</b>\n"
             "🌍 <code>/translate en текст</code> — переклад\n"
             "✂️ <code>/summary текст</code> — короткий переказ\n"
             "💡 <code>/explain текст</code> — пояснити просто\n"
-            "❓ <code>/quiz тема</code> — тест із 5 питань\n\n"
-            "<i>Утиліти не витрачають запити. Працюють і в групах.</i>"
+            "❓ <code>/quiz тема</code> — тест із 5 питань\n"
+            "✍️ <code>/rewrite текст</code> — переписати ясніше\n"
+            "🔎 <code>/proofread текст</code> — перевірити помилки\n"
+            "📧 <code>/email опис</code> — скласти лист\n"
+            "🗓 <code>/plan мета</code> — покроковий план\n"
+            "💡 <code>/ideas тема</code> — 10 ідей\n"
+            "🧭 <code>/outline тема</code> — структура тексту\n\n"
+            "<i>Утиліти не витрачають запити; ШІ-команди витрачають один запит і працюють у групах.</i>"
         ),
         "be": (
             "🧰 <b>Інструменты</b>\n\n"
@@ -2606,12 +2618,18 @@ TR: dict[str, dict[str, str]] = {
             "⏳ <code>/timer 10х</code> — таймер (без аргументу 25 хвілін)\n"
             "📊 <code>/poll Пытанне | A | B</code> — апытанне\n"
             "🃏 <code>/card add Пытанне | Адказ</code> — карткі для запамінання\n\n"
-            "<b>Вучоба</b>\n"
+            "<b>Вучоба і ІІ</b>\n"
             "🌍 <code>/translate en тэкст</code> — пераклад\n"
             "✂️ <code>/summary тэкст</code> — кароткі пераказ\n"
             "💡 <code>/explain тэкст</code> — патлумачыць проста\n"
-            "❓ <code>/quiz тэма</code> — тэст з 5 пытанняў\n\n"
-            "<i>Утыліты не марнуюць запыты. Працуюць і ў групах.</i>"
+            "❓ <code>/quiz тэма</code> — тэст з 5 пытанняў\n"
+            "✍️ <code>/rewrite тэкст</code> — перапісаць ясней\n"
+            "🔎 <code>/proofread тэкст</code> — праверыць памылкі\n"
+            "📧 <code>/email апісанне</code> — скласці ліст\n"
+            "🗓 <code>/plan мэта</code> — пакрокавы план\n"
+            "💡 <code>/ideas тэма</code> — 10 ідэй\n"
+            "🧭 <code>/outline тэма</code> — структура тэксту\n\n"
+            "<i>Утыліты не марнуюць запыты; ІІ-каманды марнуюць адзін запыт і працуюць у групах.</i>"
         ),
         "en": (
             "🧰 <b>Tools</b>\n\n"
@@ -2640,12 +2658,18 @@ TR: dict[str, dict[str, str]] = {
             "⏳ <code>/timer 10m</code> — timer (25 minutes with no argument)\n"
             "📊 <code>/poll Question | A | B</code> — poll\n"
             "🃏 <code>/card add Question | Answer</code> — flashcards\n\n"
-            "<b>Study</b>\n"
+            "<b>Study and AI</b>\n"
             "🌍 <code>/translate en text</code> — translation\n"
             "✂️ <code>/summary text</code> — short summary\n"
             "💡 <code>/explain text</code> — explain simply\n"
-            "❓ <code>/quiz topic</code> — a 5-question quiz\n\n"
-            "<i>Tools don't spend requests and work in groups.</i>"
+            "❓ <code>/quiz topic</code> — a 5-question quiz\n"
+            "✍️ <code>/rewrite text</code> — rewrite clearer\n"
+            "🔎 <code>/proofread text</code> — check errors\n"
+            "📧 <code>/email brief</code> — draft an email\n"
+            "🗓 <code>/plan goal</code> — step-by-step plan\n"
+            "💡 <code>/ideas topic</code> — 10 ideas\n"
+            "🧭 <code>/outline topic</code> — text structure\n\n"
+            "<i>Tools are free; AI commands spend one request and work in groups.</i>"
         ),
     },
     "calc.help": {
@@ -3002,6 +3026,42 @@ TR: dict[str, dict[str, str]] = {
         "uk": "❓ Напиши тему: <code>/quiz дроби</code> або відповідай на текст — складу тест із 5 питань.",
         "be": "❓ Напішы тэму: <code>/quiz дробі</code> або адкажы на тэкст — складу тэст з 5 пытанняў.",
         "en": "❓ Send a topic: <code>/quiz fractions</code> or reply to a text — I'll make a 5-question quiz.",
+    },
+    "tool.rewrite.help": {
+        "ru": "✍️ Пришли текст после команды или ответь на сообщение: <code>/rewrite текст</code>.",
+        "uk": "✍️ Надішли текст після команди або відповідай на повідомлення: <code>/rewrite текст</code>.",
+        "be": "✍️ Дай тэкст пасля каманды або адкажы на паведамленне: <code>/rewrite тэкст</code>.",
+        "en": "✍️ Send the text after the command or reply to a message: <code>/rewrite text</code>.",
+    },
+    "tool.proofread.help": {
+        "ru": "🔎 Пришли текст после команды или ответь на сообщение: <code>/proofread текст</code>.",
+        "uk": "🔎 Надішли текст після команди або відповідай на повідомлення: <code>/proofread текст</code>.",
+        "be": "🔎 Дай тэкст пасля каманды або адкажы на паведамленне: <code>/proofread тэкст</code>.",
+        "en": "🔎 Send the text after the command or reply to a message: <code>/proofread text</code>.",
+    },
+    "tool.email.help": {
+        "ru": "📧 Опиши письмо: <code>/email написать клиенту про перенос встречи на пятницу</code>.",
+        "uk": "📧 Опиши лист: <code>/email написати клієнту про перенесення зустрічі на п'ятницю</code>.",
+        "be": "📧 Апішы ліст: <code>/email напісаць кліенту пра перанос сустрэчы на пятніцу</code>.",
+        "en": "📧 Describe the email: <code>/email write to a client about moving the meeting to Friday</code>.",
+    },
+    "tool.plan.help": {
+        "ru": "🗓 Напиши цель: <code>/plan выучить Python за 3 месяца</code>.",
+        "uk": "🗓 Напиши мету: <code>/plan вивчити Python за 3 місяці</code>.",
+        "be": "🗓 Напішы мэту: <code>/plan вывучыць Python за 3 месяцы</code>.",
+        "en": "🗓 Send a goal: <code>/plan learn Python in 3 months</code>.",
+    },
+    "tool.ideas.help": {
+        "ru": "💡 Напиши тему: <code>/ideas подарок другу до 2000 рублей</code>.",
+        "uk": "💡 Напиши тему: <code>/ideas подарунок другу до 2000 гривень</code>.",
+        "be": "💡 Напішы тэму: <code>/ideas падарунак сябру да 2000 рублёў</code>.",
+        "en": "💡 Send a topic: <code>/ideas a gift for a friend under $50</code>.",
+    },
+    "tool.outline.help": {
+        "ru": "🧭 Напиши тему: <code>/outline доклад про искусственный интеллект</code>.",
+        "uk": "🧭 Напиши тему: <code>/outline доповідь про штучний інтелект</code>.",
+        "be": "🧭 Напішы тэму: <code>/outline даклад пра штучны інтэлект</code>.",
+        "en": "🧭 Send a topic: <code>/outline a report on artificial intelligence</code>.",
     },
     "help.tools": {
         "ru": "\n<b>Инструменты и учёба</b>\n<code>/tools</code> — все быстрые команды: калькулятор, генераторы, перевод, тест.\nЕщё: <code>/remind 10м текст</code> — напоминание, <code>/timer 10м</code> — таймер, <code>/poll Вопрос | A | B</code> — опрос, <code>/card add Вопрос | Ответ</code> — карточки.\nВ группах тоже работают: <code>/calc</code>, <code>/random</code>, <code>/coin</code>, <code>/dice</code>, <code>/count</code>, <code>/id</code>, <code>/ping</code>, <code>/time</code>, <code>/translate</code>.\n",

@@ -2,10 +2,19 @@
 
 import unittest
 from datetime import timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
+from config import Settings
 from i18n import LANGS, TR
 from toolbox import (
     _ToolError,
+    cmd_email,
+    cmd_ideas,
+    cmd_outline,
+    cmd_plan,
+    cmd_proofread,
+    cmd_rewrite,
     color_png,
     color_to_hsl,
     convert_units,
@@ -111,6 +120,47 @@ class EncodingTests(unittest.TestCase):
         self.assertTrue(qr_png("https://example.com").startswith(b"\x89PNG"))
 
 
+class AiCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.settings = Settings(bot_token="123456:TESTTOKEN", default_lang="ru")
+        self.store = SimpleNamespace(get_lang=AsyncMock(return_value="ru"))
+        self.ai = object()
+        self.message = SimpleNamespace(
+            text="",
+            from_user=SimpleNamespace(id=42),
+            reply_to_message=None,
+            reply=AsyncMock(),
+        )
+
+    async def test_each_command_uses_ai_without_history(self):
+        commands = (
+            (cmd_rewrite, "rewrite"),
+            (cmd_proofread, "proofread"),
+            (cmd_email, "email"),
+            (cmd_plan, "plan"),
+            (cmd_ideas, "ideas"),
+            (cmd_outline, "outline"),
+        )
+        for handler, kind in commands:
+            with self.subTest(kind=kind), patch(
+                "handlers.answer_with_ai", AsyncMock()
+            ) as answer:
+                self.message.text = f"/{kind} тестовый текст"
+                await handler(self.message, object(), self.store, self.settings, self.ai)
+                answer.assert_awaited_once()
+                kwargs = answer.await_args.kwargs
+                self.assertEqual(kwargs["kind"], kind)
+                self.assertEqual(kwargs["question"], "тестовый текст")
+                self.assertFalse(kwargs["use_history"])
+
+    async def test_missing_text_shows_help(self):
+        self.message.text = "/rewrite"
+        with patch("handlers.answer_with_ai", AsyncMock()) as answer:
+            await cmd_rewrite(self.message, object(), self.store, self.settings, self.ai)
+            answer.assert_not_awaited()
+            self.message.reply.assert_awaited_once()
+
+
 class TranslationsTests(unittest.TestCase):
     def test_new_keys_cover_all_languages(self):
         keys = {
@@ -120,6 +170,8 @@ class TranslationsTests(unittest.TestCase):
             "tool.qr.help", "tool.qr.caption", "tool.qr.long", "tool.qr.bad",
             "tool.base.help", "tool.base.result", "tool.base.converted", "tool.base.bad",
             "tool.url.help", "tool.url.encoded", "tool.url.decoded", "tool.url.bad",
+            "tool.rewrite.help", "tool.proofread.help", "tool.email.help",
+            "tool.plan.help", "tool.ideas.help", "tool.outline.help",
             "hash.result",
         }
         for key in keys:

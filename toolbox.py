@@ -1422,6 +1422,166 @@ async def cmd_quiz(
     )
 
 
+# --------------------------------------------------------------------------- ИИ-помощники
+async def _ai_command(
+    message: Message,
+    bot: Bot,
+    store: Store,
+    settings: Settings,
+    ai: AIClient,
+    *,
+    instruction: str,
+    help_key: str,
+    kind: str,
+) -> None:
+    """Запускает ИИ-команду с общей проверкой текста и списанием запроса."""
+    user = message.from_user
+    if user is None:
+        return
+    lang = await _lang(store, settings, user.id)
+    raw = _payload(message)
+    if not raw:
+        await message.reply(t(lang, help_key), parse_mode="HTML")
+        return
+    from handlers import answer_with_ai
+
+    await answer_with_ai(
+        message,
+        bot=bot,
+        store=store,
+        settings=settings,
+        ai=ai,
+        question=raw,
+        instruction=instruction,
+        kind=kind,
+        use_history=False,
+    )
+
+
+@router.message(Command("rewrite", "перепиши", "улучши"))
+async def cmd_rewrite(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Перепиши текст: сохрани все факты и смысл, сделай формулировки яснее "
+            "и естественнее, убери повторы и канцелярит. Сначала дай готовый "
+            "вариант, затем коротко перечисли 3–5 главных правок. Не добавляй "
+            "новых фактов и не меняй язык текста."
+        ),
+        help_key="tool.rewrite.help",
+        kind="rewrite",
+    )
+
+
+@router.message(Command("proofread", "проверь_текст", "орфография"))
+async def cmd_proofread(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Проверь текст на орфографию, пунктуацию и грамматику. Верни "
+            "исправленный текст, затем список правок в формате «Было → Стало — "
+            "почему». Не меняй стиль и смысл без необходимости, не добавляй "
+            "новых фактов. Если ошибок нет — так и скажи."
+        ),
+        help_key="tool.proofread.help",
+        kind="proofread",
+    )
+
+
+@router.message(Command("email", "письмо"))
+async def cmd_email(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Составь письмо по описанию. Дай тему письма, приветствие, основной "
+            "текст на 2–4 коротких абзаца и подпись. Тон вежливый и деловой, без "
+            "воды. Пиши на языке описания. Не выдумывай имена, адреса и контакты: "
+            "если их нет, оставь понятные placeholder-ы в квадратных скобках."
+        ),
+        help_key="tool.email.help",
+        kind="email",
+    )
+
+
+@router.message(Command("plan", "план"))
+async def cmd_plan(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Составь реалистичный план достижения цели: этапы по порядку, "
+            "ориентировочные сроки, критерий готовности каждого этапа и первые "
+            "три действия на сегодня. Учитывай нехватку времени и возможные "
+            "сбои; не обещай невозможного. Пиши на языке цели."
+        ),
+        help_key="tool.plan.help",
+        kind="plan",
+    )
+
+
+@router.message(Command("ideas", "идеи"))
+async def cmd_ideas(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Предложи 10 разных идей по теме. Каждая — одна короткая строка с "
+            "пояснением. Смешай практичные, недорогие и неожиданные варианты, "
+            "без повторов и вступлений. Пиши на языке темы."
+        ),
+        help_key="tool.ideas.help",
+        kind="ideas",
+    )
+
+
+@router.message(Command("outline", "структура"))
+async def cmd_outline(
+    message: Message, bot: Bot, store: Store, settings: Settings, ai: AIClient
+) -> None:
+    await _ai_command(
+        message,
+        bot,
+        store,
+        settings,
+        ai,
+        instruction=(
+            "Составь структуру текста, доклада или эссе по теме: введение, "
+            "3–5 разделов с тезисами и аргументами, вывод. Дай два варианта: "
+            "краткий и развёрнутый. Пиши на языке темы, без готового текста."
+        ),
+        help_key="tool.outline.help",
+        kind="outline",
+    )
+
+
 # --------------------------------------------------------------------------- опросы
 @router.message(Command("poll", "опрос"))
 async def cmd_poll(message: Message, store: Store, settings: Settings) -> None:
