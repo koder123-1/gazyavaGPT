@@ -1,8 +1,9 @@
-"""Быстрые команды-инструменты: считалка, генераторы, мелочи и учебные ИИ-команды.
+"""Быстрые команды-инструменты: считалка, генераторы, конвертеры и ИИ-команды.
 
-Здесь собрано то, что не требует ИИ (калькулятор, пароль, UUID, хеш, Base64,
-счётчик, кубик) и несколько учебных команд поверх общего ответчика
-(`/translate`, `/summary`, `/explain`, `/quiz`). Утилиты не списывают запросы.
+Здесь собрано то, что не требует ИИ (калькулятор, пароль, UUID, хеши, Base64,
+единицы, даты, цвет, QR, системы счисления, URL, счётчик, кубик) и несколько
+учебных команд поверх общего ответчика (`/translate`, `/summary`, `/explain`,
+`/quiz`). Утилиты не списывают запросы.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import base64
 import binascii
 import contextlib
 import hashlib
+import io
 import json
 import math
 import operator
@@ -20,14 +22,22 @@ import re
 import secrets
 import string
 import time
+import urllib.parse
 import uuid
 from datetime import datetime, timedelta, timezone
 from html import escape
+from pathlib import Path
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from ai import AIClient
 from config import Settings
@@ -335,17 +345,41 @@ async def cmd_uuid(message: Message, store: Store, settings: Settings) -> None:
     )
 
 
+_HASH_ALGORITHMS = {
+    "md5": (hashlib.md5, "MD5"),
+    "sha1": (hashlib.sha1, "SHA-1"),
+    "sha256": (hashlib.sha256, "SHA-256"),
+    "sha512": (hashlib.sha512, "SHA-512"),
+}
+
+
+def digest_text(text: str, algorithm: str = "sha256") -> tuple[str, str]:
+    item = _HASH_ALGORITHMS.get(algorithm.lower())
+    if item is None:
+        raise _ToolError("unknown_algorithm")
+    function, label = item
+    return label, function(text.encode("utf-8")).hexdigest()
+
+
 @router.message(Command("hash", "хеш"))
 async def cmd_hash(message: Message, store: Store, settings: Settings) -> None:
     user = message.from_user
     lang = await _lang(store, settings, user.id) if user else settings.default_lang
-    text = _payload(message)
-    if not text:
+    raw = _payload(message)
+    if not raw:
         await _need_text(message, lang)
         return
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    algorithm = "sha256"
+    first, _, rest = raw.partition(" ")
+    if first.lower() in _HASH_ALGORITHMS and rest.strip():
+        algorithm = first.lower()
+        raw = rest.strip()
+    elif first.lower() in _HASH_ALGORITHMS and not rest.strip():
+        await _need_text(message, lang)
+        return
+    label, digest = digest_text(raw, algorithm)
     await message.reply(
-        t(lang, "hash.result", value=digest), parse_mode="HTML"
+        t(lang, "hash.result", algo=label, value=digest), parse_mode="HTML"
     )
 
 
@@ -393,6 +427,622 @@ async def cmd_count(message: Message, store: Store, settings: Settings) -> None:
             words=len(text.split()),
             lines=len(text.splitlines()) or 1,
         ),
+        parse_mode="HTML",
+    )
+
+
+# --------------------------------------------------------------------------- конвертер единиц
+class _ToolError(ValueError):
+    """Понятная ошибка разбора аргументов утилиты."""
+
+
+# Базовая единица для каждой группы и коэффициент пересчёта к ней.
+_UNIT_GROUPS: dict[str, dict[str, tuple[float, str]]] = {
+    "length": {
+        "mm": (0.001, "mm"),
+        "cm": (0.01, "cm"),
+        "m": (1.0, "m"),
+        "km": (1000.0, "km"),
+        "in": (0.0254, "in"),
+        "ft": (0.3048, "ft"),
+        "yd": (0.9144, "yd"),
+        "mi": (1609.344, "mi"),
+        "nmi": (1852.0, "nmi"),
+    },
+    "mass": {
+        "mg": (0.001, "mg"),
+        "g": (1.0, "g"),
+        "kg": (1000.0, "kg"),
+        "t": (1_000_000.0, "t"),
+        "oz": (28.349523125, "oz"),
+        "lb": (453.59237, "lb"),
+    },
+    "volume": {
+        "ml": (0.001, "ml"),
+        "l": (1.0, "l"),
+        "m3": (1000.0, "m³"),
+        "cm3": (0.001, "cm³"),
+        "gal": (3.785411784, "gal"),
+        "pt": (0.473176473, "pt"),
+    },
+    "temperature": {
+        "c": (1.0, "°C"),
+        "f": (1.0, "°F"),
+        "k": (1.0, "K"),
+    },
+    "speed": {
+        "m/s": (1.0, "m/s"),
+        "km/h": (0.2777777778, "km/h"),
+        "mph": (0.44704, "mph"),
+        "kn": (0.5144444444, "kn"),
+    },
+    "data": {
+        "b": (1.0, "B"),
+        "kb": (1_000.0, "KB"),
+        "mb": (1_000_000.0, "MB"),
+        "gb": (1_000_000_000.0, "GB"),
+        "tb": (1_000_000_000_000.0, "TB"),
+        "kib": (1024.0, "KiB"),
+        "mib": (1024.0**2, "MiB"),
+        "gib": (1024.0**3, "GiB"),
+        "tib": (1024.0**4, "TiB"),
+    },
+    "time": {
+        "ms": (0.001, "ms"),
+        "s": (1.0, "s"),
+        "min": (60.0, "min"),
+        "h": (3600.0, "h"),
+        "day": (86400.0, "day"),
+        "week": (604800.0, "week"),
+    },
+    "area": {
+        "cm2": (0.0001, "cm²"),
+        "m2": (1.0, "m²"),
+        "km2": (1_000_000.0, "km²"),
+        "ha": (10000.0, "ha"),
+        "acre": (4046.8564224, "acre"),
+        "ft2": (0.09290304, "ft²"),
+    },
+}
+
+_UNIT_ALIASES = {
+    "millimeter": "mm", "millimeters": "mm", "миллиметр": "mm", "миллиметры": "mm", "мм": "mm",
+    "centimeter": "cm", "centimeters": "cm", "сантиметр": "cm", "сантиметры": "cm", "см": "cm",
+    "meter": "m", "meters": "m", "метр": "m", "метры": "m", "м": "m",
+    "kilometer": "km", "kilometers": "km", "километр": "km", "километры": "km", "км": "km",
+    "inch": "in", "inches": "in", "дюйм": "in", "дюймы": "in",
+    "foot": "ft", "feet": "ft", "фут": "ft", "футы": "ft",
+    "yard": "yd", "yards": "yd", "ярд": "yd", "ярды": "yd",
+    "mile": "mi", "miles": "mi", "миля": "mi", "мили": "mi", "миль": "mi",
+    "nauticalmile": "nmi", "nauticalmiles": "nmi", "морскаямиля": "nmi",
+    "milligram": "mg", "milligrams": "mg", "миллиграмм": "mg", "мг": "mg",
+    "gram": "g", "grams": "g", "грамм": "g", "граммы": "g", "г": "g",
+    "kilogram": "kg", "kilograms": "kg", "килограмм": "kg", "килограммы": "kg", "кг": "kg",
+    "ton": "t", "tons": "t", "tonne": "t", "tonnes": "t", "тонна": "t", "тонны": "t", "т": "t",
+    "ounce": "oz", "ounces": "oz", "унция": "oz", "унции": "oz",
+    "pound": "lb", "pounds": "lb", "фунт": "lb", "фунты": "lb",
+    "milliliter": "ml", "milliliters": "ml", "миллилитр": "ml", "миллилитры": "ml", "мл": "ml",
+    "liter": "l", "liters": "l", "litre": "l", "litres": "l",
+    "литр": "l", "литры": "l", "л": "l",
+    "m³": "m3", "м3": "m3", "кубометр": "m3", "кубометры": "m3",
+    "см3": "cm3", "gallon": "gal", "gallons": "gal", "галлон": "gal", "галлоны": "gal",
+    "pint": "pt", "pints": "pt", "пинта": "pt", "пинты": "pt",
+    "celsius": "c", "цельсий": "c", "fahrenheit": "f", "фаренгейт": "f",
+    "kelvin": "k", "кельвин": "k",
+    "kilometerhour": "km/h", "kmh": "km/h", "км/ч": "km/h", "кмч": "km/h",
+    "mileshour": "mph", "миль/ч": "mph",
+    "knot": "kn", "knots": "kn", "узел": "kn", "узлы": "kn",
+    "byte": "b", "bytes": "b", "байт": "b", "байты": "b", "байтов": "b",
+    "kilobyte": "kb", "kilobytes": "kb", "килобайт": "kb", "кб": "kb",
+    "megabyte": "mb", "megabytes": "mb", "мегабайт": "mb", "мб": "mb",
+    "gigabyte": "gb", "gigabytes": "gb", "гигабайт": "gb", "гб": "gb",
+    "terabyte": "tb", "terabytes": "tb", "терабайт": "tb", "тб": "tb",
+    "kibibyte": "kib", "кибибайт": "kib",
+    "mebibyte": "mib", "мебибайт": "mib",
+    "gibibyte": "gib", "гибибайт": "gib",
+    "tebibyte": "tib", "тебибайт": "tib",
+    "millisecond": "ms", "milliseconds": "ms", "миллисекунда": "ms", "мс": "ms",
+    "second": "s", "seconds": "s", "sec": "s", "secs": "s", "секунда": "s",
+    "секунды": "s", "сек": "s", "с": "s",
+    "minute": "min", "minutes": "min", "минута": "min", "минуты": "min", "мин": "min",
+    "hour": "h", "hours": "h", "hr": "h", "hrs": "h", "час": "h", "часы": "h", "ч": "h",
+    "day": "day", "days": "day", "день": "day", "дня": "day", "дней": "day", "д": "day",
+    "week": "week", "weeks": "week", "неделя": "week", "недели": "week", "нед": "week",
+    "cm²": "cm2", "см2": "cm2", "m²": "m2", "м2": "m2",
+    "km²": "km2", "км2": "km2", "hectare": "ha", "hectares": "ha", "гектар": "ha",
+    "acres": "acre", "акр": "acre", "акры": "acre", "ft²": "ft2", "фут2": "ft2",
+}
+
+
+def _normalize_unit(raw: str) -> str:
+    value = raw.strip().lower().replace("°", "").replace("²", "2").replace("³", "3")
+    value = value.replace(" ", "")
+    return _UNIT_ALIASES.get(value, value)
+
+
+def _find_unit(raw: str) -> tuple[str, str, float, str] | None:
+    key = _normalize_unit(raw)
+    for group, units in _UNIT_GROUPS.items():
+        if key in units:
+            factor, label = units[key]
+            return group, key, factor, label
+    return None
+
+
+def _to_kelvin(value: float, unit: str) -> float:
+    if unit == "c":
+        return value + 273.15
+    if unit == "f":
+        return (value - 32.0) * 5.0 / 9.0 + 273.15
+    return value
+
+
+def _from_kelvin(value: float, unit: str) -> float:
+    if unit == "c":
+        return value - 273.15
+    if unit == "f":
+        return (value - 273.15) * 9.0 / 5.0 + 32.0
+    return value
+
+
+def convert_units(value: float, source: str, target: str) -> tuple[float, str, str]:
+    """Переводит значение между единицами. Возвращает (значение, источник, цель)."""
+    src = _find_unit(source)
+    dst = _find_unit(target)
+    if src is None or dst is None:
+        raise _ToolError("unknown_unit")
+    if src[0] != dst[0]:
+        raise _ToolError("different_groups")
+    if src[0] == "temperature":
+        result = _from_kelvin(_to_kelvin(value, src[1]), dst[1])
+    else:
+        result = value * src[2] / dst[2]
+    if not math.isfinite(result):
+        raise _ToolError("overflow")
+    return result, src[3], dst[3]
+
+
+def format_measure(value: float) -> str:
+    if value == 0:
+        return "0"
+    if abs(value) >= 1_000_000_000 or abs(value) < 0.000001:
+        return f"{value:.8g}"
+    text = f"{value:.8f}".rstrip("0").rstrip(".")
+    return text if text != "-0" else "0"
+
+
+def parse_convert_args(raw: str) -> tuple[float, str, str] | None:
+    parts = re.sub(r"\s+(?:в|to|->|=>|→)\s+", " ", raw.strip(), flags=re.I).split()
+    if len(parts) != 3:
+        return None
+    try:
+        value = float(parts[0].replace(",", "."))
+    except ValueError:
+        return None
+    if not math.isfinite(value):
+        return None
+    return value, parts[1], parts[2]
+
+
+@router.message(Command("convert", "unit", "конверт", "единицы"))
+async def cmd_convert(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    parsed = parse_convert_args(_payload(message))
+    if parsed is None:
+        await message.reply(t(lang, "tool.convert.help"), parse_mode="HTML")
+        return
+    value, source, target = parsed
+    try:
+        result, source_label, target_label = convert_units(value, source, target)
+    except _ToolError:
+        await message.reply(t(lang, "tool.convert.bad"), parse_mode="HTML")
+        return
+    await message.reply(
+        t(
+            lang,
+            "tool.convert.result",
+            value=escape(format_measure(value)),
+            source=escape(source_label),
+            result=escape(format_measure(result)),
+            target=escape(target_label),
+        ),
+        parse_mode="HTML",
+    )
+
+
+# --------------------------------------------------------------------------- дата и таймстемпы
+def parse_moment(raw: str) -> datetime:
+    """Разбирает Unix-время, ISO-дату или ДД.ММ.ГГГГ и возвращает время UTC."""
+    value = (raw or "").strip()
+    if not value:
+        return datetime.now(timezone.utc)
+    digits = value.replace("+", "").replace("-", "")
+    if digits.isdigit() and 9 <= len(digits) <= 13:
+        number = int(value)
+        if len(digits) >= 12:
+            number = number / 1000
+        try:
+            return datetime.fromtimestamp(number, timezone.utc)
+        except (ValueError, OverflowError, OSError) as exc:
+            raise _ToolError("bad_date") from exc
+
+    european = re.fullmatch(
+        r"(\d{1,2})[./](\d{1,2})[./](\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?",
+        value,
+    )
+    if european:
+        day, month, year, hour, minute, second = european.groups()
+        year_number = int(year)
+        if year_number < 100:
+            year_number += 2000
+        try:
+            return datetime(
+                year_number,
+                int(month),
+                int(day),
+                int(hour or 0),
+                int(minute or 0),
+                int(second or 0),
+                tzinfo=timezone.utc,
+            )
+        except ValueError as exc:
+            raise _ToolError("bad_date") from exc
+
+    normalized = value.replace("Z", "+00:00")
+    try:
+        moment = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise _ToolError("bad_date") from exc
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
+def format_moment(moment: datetime) -> tuple[str, str, str, str]:
+    utc = moment.astimezone(timezone.utc)
+    local = utc.astimezone(timezone(timedelta(hours=3)))
+    return (
+        utc.strftime("%d.%m.%Y %H:%M:%S"),
+        local.strftime("%d.%m.%Y %H:%M:%S"),
+        str(int(utc.timestamp())),
+        utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+    )
+
+
+@router.message(Command("date", "timestamp", "дата", "таймштамп"))
+async def cmd_date(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    raw = _payload(message)
+    try:
+        moment = parse_moment(raw)
+    except _ToolError:
+        await message.reply(t(lang, "tool.date.bad"), parse_mode="HTML")
+        return
+    utc, local, timestamp, iso = format_moment(moment)
+    await message.reply(
+        t(
+            lang,
+            "tool.date.result",
+            utc=utc,
+            local=local,
+            zone=escape(t(lang, "date.zone")),
+            timestamp=timestamp,
+            iso=escape(iso),
+        ),
+        parse_mode="HTML",
+    )
+
+
+# --------------------------------------------------------------------------- цвет
+def parse_color(raw: str) -> tuple[int, int, int] | None:
+    value = (raw or "").strip()
+    match = re.fullmatch(
+        r"rgb\(\s*(\d{1,3})\s*[\s,]\s*(\d{1,3})\s*[\s,]\s*(\d{1,3})\s*\)",
+        value,
+        re.I,
+    )
+    if match:
+        rgb = tuple(int(part) for part in match.groups())
+        return rgb if all(0 <= part <= 255 for part in rgb) else None
+    if value.startswith("#"):
+        value = value[1:]
+    if re.fullmatch(r"[0-9a-fA-F]{3}", value):
+        return tuple(int(char * 2, 16) for char in value)  # type: ignore[return-value]
+    if re.fullmatch(r"[0-9a-fA-F]{6}", value):
+        return tuple(int(value[index : index + 2], 16) for index in (0, 2, 4))  # type: ignore[return-value]
+    parts = re.split(r"[\s,]+", value)
+    if len(parts) == 3 and all(part.isdigit() for part in parts):
+        rgb = tuple(int(part) for part in parts)
+        return rgb if all(0 <= part <= 255 for part in rgb) else None
+    return None
+
+
+def color_to_hsl(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    red, green, blue = (part / 255.0 for part in rgb)
+    maximum, minimum = max(red, green, blue), min(red, green, blue)
+    lightness = (maximum + minimum) / 2.0
+    delta = maximum - minimum
+    if delta == 0:
+        return 0, 0, round(lightness * 100)
+    saturation = delta / (1.0 - abs(2.0 * lightness - 1.0))
+    if maximum == red:
+        hue = ((green - blue) / delta) % 6
+    elif maximum == green:
+        hue = (blue - red) / delta + 2
+    else:
+        hue = (red - green) / delta + 4
+    return round(hue * 60) % 360, round(saturation * 100), round(lightness * 100)
+
+
+def color_png(rgb: tuple[int, int, int]) -> bytes:
+    """Квадрат с цветом и кодом — чтобы цвет было видно в чате."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("RGB", (512, 512), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((12, 12, 499, 499), fill=rgb)
+    label = f"#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+    luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+    ink = (0, 0, 0) if luminance > 0.55 else (255, 255, 255)
+    try:
+        font = ImageFont.truetype(str(Path(__file__).with_name("assets") / "DejaVuSans.ttf"), 48)
+    except OSError:
+        font = ImageFont.load_default()
+    box = draw.textbbox((0, 0), label, font=font)
+    draw.text(
+        ((512 - (box[2] - box[0])) / 2, (512 - (box[3] - box[1])) / 2),
+        label,
+        fill=ink,
+        font=font,
+    )
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+@router.message(Command("color", "цвет"))
+async def cmd_color(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    rgb = parse_color(_payload(message))
+    if rgb is None:
+        await message.reply(t(lang, "tool.color.help"), parse_mode="HTML")
+        return
+    hex_value = f"#{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+    hue, saturation, lightness = color_to_hsl(rgb)
+    caption = t(
+        lang,
+        "tool.color.result",
+        hex=hex_value,
+        red=rgb[0],
+        green=rgb[1],
+        blue=rgb[2],
+        hue=hue,
+        saturation=saturation,
+        lightness=lightness,
+    )
+    try:
+        image = color_png(rgb)
+    except (ImportError, OSError):
+        image = b""
+    if image:
+        try:
+            await message.reply_photo(
+                BufferedInputFile(image, filename="color.png"),
+                caption=caption,
+                parse_mode="HTML",
+            )
+            return
+        except TelegramAPIError:
+            pass
+    await message.reply(caption, parse_mode="HTML")
+
+
+# --------------------------------------------------------------------------- QR
+QR_MAX_CHARS = 1200
+
+
+def qr_png(text: str) -> bytes:
+    import qrcode
+
+    code = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
+        border=4,
+    )
+    code.add_data(text)
+    code.make(fit=True)
+    image = code.make_image(fill_color="black", back_color="white").convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+@router.message(Command("qr", "кьюар", "куар"))
+async def cmd_qr(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    raw = _payload(message).strip()
+    if not raw:
+        await message.reply(t(lang, "tool.qr.help"), parse_mode="HTML")
+        return
+    if len(raw) > QR_MAX_CHARS:
+        await message.reply(t(lang, "tool.qr.long", limit=QR_MAX_CHARS), parse_mode="HTML")
+        return
+    try:
+        image = qr_png(raw)
+    except Exception:  # noqa: BLE001 — слишком длинный текст тоже даёт исключение
+        await message.reply(t(lang, "tool.qr.bad"), parse_mode="HTML")
+        return
+    preview = raw[:180] + ("…" if len(raw) > 180 else "")
+    try:
+        await message.reply_photo(
+            BufferedInputFile(image, filename="qr.png"),
+            caption=t(lang, "tool.qr.caption", text=escape(preview)),
+            parse_mode="HTML",
+        )
+    except TelegramAPIError:
+        await message.reply(t(lang, "tool.qr.bad"), parse_mode="HTML")
+
+
+# --------------------------------------------------------------------------- системы счисления
+_BASE_ALIASES = {
+    "2": 2, "bin": 2, "binary": 2, "двоичная": 2, "двійкова": 2, "двайковая": 2,
+    "8": 8, "oct": 8, "octal": 8, "восьмеричная": 8, "вісімкова": 8, "васьмярковая": 8,
+    "10": 10, "dec": 10, "decimal": 10, "десятичная": 10, "десяткова": 10, "дзясятковая": 10,
+    "16": 16, "hex": 16, "hexadecimal": 16, "шестнадцатеричная": 16, "шістнадцяткова": 16,
+    "шаснаццацьковая": 16,
+}
+_NUMBER_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def parse_base_spec(raw: str) -> int | None:
+    value = raw.strip().lower()
+    if value in _BASE_ALIASES:
+        return _BASE_ALIASES[value]
+    if value.isdigit():
+        number = int(value)
+        if 2 <= number <= 36:
+            return number
+    return None
+
+
+def parse_integer(raw: str, base: int | None = None) -> int:
+    value = raw.strip()
+    if not value or len(value) > 100:
+        raise _ToolError("bad_integer")
+    sign = 1
+    if value[0] in "+-":
+        sign = -1 if value[0] == "-" else 1
+        value = value[1:]
+    prefix = value[:2].lower()
+    inferred = {"0x": 16, "0b": 2, "0o": 8}.get(prefix)
+    if inferred is not None:
+        value = value[2:]
+        if base is None:
+            base = inferred
+        elif base != inferred:
+            raise _ToolError("bad_integer")
+    if base is None:
+        base = 10
+    if not 1 <= base <= 36 or not value or not re.fullmatch(r"[0-9A-Za-z]+", value):
+        raise _ToolError("bad_integer")
+    try:
+        number = int(value, base)
+    except ValueError as exc:
+        raise _ToolError("bad_integer") from exc
+    if abs(number) > 2**256:
+        raise _ToolError("too_big")
+    return sign * number
+
+
+def format_integer(value: int, base: int) -> str:
+    if not 2 <= base <= 36:
+        raise _ToolError("bad_base")
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    digits = []
+    while value:
+        value, remainder = divmod(value, base)
+        digits.append(_NUMBER_DIGITS[remainder])
+    return sign + "".join(reversed(digits))
+
+
+def _base_result(lang: str, value: int) -> str:
+    return t(
+        lang,
+        "tool.base.result",
+        dec=format_integer(value, 10),
+        hex=format_integer(value, 16),
+        binary=format_integer(value, 2),
+        octal=format_integer(value, 8),
+    )
+
+
+@router.message(Command("base", "база"))
+async def cmd_base(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    tokens = _payload(message).split()
+    if not 1 <= len(tokens) <= 3:
+        await message.reply(t(lang, "tool.base.help"), parse_mode="HTML")
+        return
+    source_base: int | None
+    target_base: int | None = None
+    raw = tokens[0]
+    if len(tokens) == 3:
+        source_base = parse_base_spec(tokens[1])
+        target_base = parse_base_spec(tokens[2])
+        if source_base is None or target_base is None:
+            await message.reply(t(lang, "tool.base.help"), parse_mode="HTML")
+            return
+    elif len(tokens) == 2:
+        source_base = parse_base_spec(tokens[1])
+        if source_base is None:
+            await message.reply(t(lang, "tool.base.help"), parse_mode="HTML")
+            return
+    else:
+        source_base = None
+    try:
+        value = parse_integer(raw, source_base)
+    except _ToolError:
+        await message.reply(t(lang, "tool.base.bad"), parse_mode="HTML")
+        return
+    text = _base_result(lang, value)
+    if target_base is not None:
+        text += "\n" + t(
+            lang,
+            "tool.base.converted",
+            base=target_base,
+            value=escape(format_integer(value, target_base)),
+        )
+    await message.reply(text, parse_mode="HTML")
+
+
+# --------------------------------------------------------------------------- URL
+def url_encode(text: str) -> str:
+    return urllib.parse.quote_plus(text, safe="")
+
+
+def url_decode(text: str) -> str:
+    if re.search(r"%(?![0-9A-Fa-f]{2})", text):
+        raise _ToolError("bad_url")
+    return urllib.parse.unquote_plus(text)
+
+
+@router.message(Command("url"))
+async def cmd_url(message: Message, store: Store, settings: Settings) -> None:
+    user = message.from_user
+    lang = await _lang(store, settings, user.id) if user else settings.default_lang
+    raw = _payload(message).strip()
+    if not raw:
+        await message.reply(t(lang, "tool.url.help"), parse_mode="HTML")
+        return
+    mode, _, rest = raw.partition(" ")
+    mode = mode.lower()
+    decode_mode = mode in {"decode", "dec", "декод", "раскодируй"}
+    if decode_mode:
+        value = rest.strip()
+        if not value:
+            await message.reply(t(lang, "tool.url.help"), parse_mode="HTML")
+            return
+        try:
+            decoded = url_decode(value)
+        except _ToolError:
+            await message.reply(t(lang, "tool.url.bad"), parse_mode="HTML")
+            return
+        await message.reply(
+            t(lang, "tool.url.decoded", value=escape(decoded[:1500])), parse_mode="HTML"
+        )
+        return
+    if mode in {"encode", "enc", "код", "закодируй"} and rest.strip():
+        raw = rest.strip()
+    await message.reply(
+        t(lang, "tool.url.encoded", value=escape(url_encode(raw)[:1500])),
         parse_mode="HTML",
     )
 
@@ -1049,6 +1699,12 @@ _CHANNEL_COMMANDS: tuple[tuple[object, tuple[str, ...]], ...] = (
     (cmd_uuid, ("uuid",)),
     (cmd_hash, ("hash", "хеш")),
     (cmd_base64, ("base64", "б64")),
+    (cmd_convert, ("convert", "unit", "конверт", "единицы")),
+    (cmd_date, ("date", "timestamp", "дата", "таймштамп")),
+    (cmd_color, ("color", "цвет")),
+    (cmd_qr, ("qr", "кьюар", "куар")),
+    (cmd_base, ("base", "база")),
+    (cmd_url, ("url",)),
     (cmd_count, ("count", "счёт", "счет")),
     (cmd_id, ("id",)),
     (cmd_ping, ("ping", "пинг")),

@@ -2519,8 +2519,14 @@ TR: dict[str, dict[str, str]] = {
             "🎲 <code>/dice 20</code> — кубик\n"
             "🔐 <code>/password 20</code> — пароль (в личке)\n"
             "🆔 <code>/uuid 3</code> — UUID\n"
-            "🔒 <code>/hash текст</code> — SHA-256\n"
+            "🔒 <code>/hash md5 текст</code> — MD5, SHA-1, SHA-256 или SHA-512\n"
             "🔁 <code>/base64 encode текст</code> · <code>/base64 decode ...</code>\n"
+            "🔢 <code>/base ff hex</code> — системы счисления\n"
+            "🔄 <code>/convert 10 km mi</code> — единицы измерения\n"
+            "📅 <code>/date 1700000000</code> — дата и Unix-время\n"
+            "🎨 <code>/color #FF8800</code> — цвет, RGB и HSL\n"
+            "🧾 <code>/qr текст</code> — QR-код\n"
+            "🔗 <code>/url encode текст</code> — URL-кодирование\n"
             "📊 <code>/count текст</code> — символы, слова, строки\n"
             "🪪 <code>/id</code> — ID пользователя и чата\n"
             "🏓 <code>/ping</code> — задержка ответа\n"
@@ -2547,8 +2553,14 @@ TR: dict[str, dict[str, str]] = {
             "🎲 <code>/dice 20</code> — кубик\n"
             "🔐 <code>/password 20</code> — пароль (в особистих)\n"
             "🆔 <code>/uuid 3</code> — UUID\n"
-            "🔒 <code>/hash текст</code> — SHA-256\n"
+            "🔒 <code>/hash md5 текст</code> — MD5, SHA-1, SHA-256 або SHA-512\n"
             "🔁 <code>/base64 encode текст</code> · <code>/base64 decode ...</code>\n"
+            "🔢 <code>/base ff hex</code> — системи числення\n"
+            "🔄 <code>/convert 10 km mi</code> — одиниці виміру\n"
+            "📅 <code>/date 1700000000</code> — дата й Unix-час\n"
+            "🎨 <code>/color #FF8800</code> — колір, RGB і HSL\n"
+            "🧾 <code>/qr текст</code> — QR-код\n"
+            "🔗 <code>/url encode текст</code> — URL-кодування\n"
             "📊 <code>/count текст</code> — символи, слова, рядки\n"
             "🪪 <code>/id</code> — ID користувача й чату\n"
             "🏓 <code>/ping</code> — затримка відповіді\n"
@@ -2575,8 +2587,14 @@ TR: dict[str, dict[str, str]] = {
             "🎲 <code>/dice 20</code> — кубік\n"
             "🔐 <code>/password 20</code> — пароль (у асабістых)\n"
             "🆔 <code>/uuid 3</code> — UUID\n"
-            "🔒 <code>/hash тэкст</code> — SHA-256\n"
+            "🔒 <code>/hash md5 тэкст</code> — MD5, SHA-1, SHA-256 або SHA-512\n"
             "🔁 <code>/base64 encode тэкст</code> · <code>/base64 decode ...</code>\n"
+            "🔢 <code>/base ff hex</code> — сістэмы злічэння\n"
+            "🔄 <code>/convert 10 km mi</code> — адзінкі вымярэння\n"
+            "📅 <code>/date 1700000000</code> — дата і Unix-час\n"
+            "🎨 <code>/color #FF8800</code> — колер, RGB і HSL\n"
+            "🧾 <code>/qr тэкст</code> — QR-код\n"
+            "🔗 <code>/url encode тэкст</code> — URL-кадаванне\n"
             "📊 <code>/count тэкст</code> — сімвалы, словы, радкі\n"
             "🪪 <code>/id</code> — ID карыстальніка і чата\n"
             "🏓 <code>/ping</code> — затрымка адказу\n"
@@ -2603,8 +2621,14 @@ TR: dict[str, dict[str, str]] = {
             "🎲 <code>/dice 20</code> — dice roll\n"
             "🔐 <code>/password 20</code> — password (private)\n"
             "🆔 <code>/uuid 3</code> — UUIDs\n"
-            "🔒 <code>/hash text</code> — SHA-256\n"
+            "🔒 <code>/hash md5 text</code> — MD5, SHA-1, SHA-256 or SHA-512\n"
             "🔁 <code>/base64 encode text</code> · <code>/base64 decode ...</code>\n"
+            "🔢 <code>/base ff hex</code> — number bases\n"
+            "🔄 <code>/convert 10 km mi</code> — unit conversion\n"
+            "📅 <code>/date 1700000000</code> — dates and Unix time\n"
+            "🎨 <code>/color #FF8800</code> — color, RGB and HSL\n"
+            "🧾 <code>/qr text</code> — QR code\n"
+            "🔗 <code>/url encode text</code> — URL encoding\n"
             "📊 <code>/count text</code> — chars, words, lines\n"
             "🪪 <code>/id</code> — user and chat IDs\n"
             "🏓 <code>/ping</code> — response latency\n"
@@ -2687,10 +2711,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "🆔 UUID ({count}):\n<code>{value}</code>",
     },
     "hash.result": {
-        "ru": "🔒 SHA-256:\n<code>{value}</code>",
-        "uk": "🔒 SHA-256:\n<code>{value}</code>",
-        "be": "🔒 SHA-256:\n<code>{value}</code>",
-        "en": "🔒 SHA-256:\n<code>{value}</code>",
+        "ru": "🔒 {algo}:\n<code>{value}</code>",
+        "uk": "🔒 {algo}:\n<code>{value}</code>",
+        "be": "🔒 {algo}:\n<code>{value}</code>",
+        "en": "🔒 {algo}:\n<code>{value}</code>",
     },
     "b64.encoded": {
         "ru": "🔁 Base64:\n<code>{value}</code>",
@@ -2715,6 +2739,167 @@ TR: dict[str, dict[str, str]] = {
         "uk": "📊 Символів: <b>{chars}</b> · без пробілів: <b>{nospace}</b>\nСлів: <b>{words}</b> · рядків: <b>{lines}</b>",
         "be": "📊 Сімвалаў: <b>{chars}</b> · без прабелаў: <b>{nospace}</b>\nСлоў: <b>{words}</b> · радкоў: <b>{lines}</b>",
         "en": "📊 Characters: <b>{chars}</b> · without spaces: <b>{nospace}</b>\nWords: <b>{words}</b> · lines: <b>{lines}</b>",
+    },
+    "tool.convert.help": {
+        "ru": (
+            "🔄 <b>Конвертер единиц</b>\n\n"
+            "<code>/convert 10 km mi</code> — длина\n"
+            "<code>/convert 1 kg lb</code> — масса\n"
+            "<code>/convert 100 F C</code> — температура\n"
+            "<code>/convert 1 GB MB</code> — данные\n\n"
+            "Поддерживаются мм, см, м, км, дюймы, футы, мили; мг, г, кг, тонны, "
+            "унции, фунты; мл, л, галлоны; °C, °F, K; м/с, км/ч, mph, узлы; "
+            "байты, KB, MB, GB, KiB, MiB; мс, секунды, минуты, часы, дни, недели; "
+            "м², км², гектары, акры."
+        ),
+        "uk": (
+            "🔄 <b>Конвертер одиниць</b>\n\n"
+            "<code>/convert 10 km mi</code> — довжина\n"
+            "<code>/convert 1 kg lb</code> — маса\n"
+            "<code>/convert 100 F C</code> — температура\n"
+            "<code>/convert 1 GB MB</code> — дані\n\n"
+            "Підтримуються мм, см, м, км, дюйми, фути, милі; мг, г, кг, тонни, "
+            "унції, фунти; мл, л, галони; °C, °F, K; м/с, км/год, mph, вузли; "
+            "байти, KB, MB, GB, KiB, MiB; мс, секунди, хвилини, години, дні, тижні; "
+            "м², км², гектари, акри."
+        ),
+        "be": (
+            "🔄 <b>Канвертар адзінак</b>\n\n"
+            "<code>/convert 10 km mi</code> — даўжыня\n"
+            "<code>/convert 1 kg lb</code> — маса\n"
+            "<code>/convert 100 F C</code> — тэмпература\n"
+            "<code>/convert 1 GB MB</code> — даныя\n\n"
+            "Падтрымліваюцца мм, см, м, км, цалі, футы, мілі; мг, г, кг, тоны, "
+            "унцыі, фунты; мл, л, галоны; °C, °F, K; м/с, км/г, mph, вузлы; "
+            "байты, KB, MB, GB, KiB, MiB; мс, секунды, хвіліны, гадзіны, дні, тыдні; "
+            "м², км², гектары, акры."
+        ),
+        "en": (
+            "🔄 <b>Unit converter</b>\n\n"
+            "<code>/convert 10 km mi</code> — length\n"
+            "<code>/convert 1 kg lb</code> — mass\n"
+            "<code>/convert 100 F C</code> — temperature\n"
+            "<code>/convert 1 GB MB</code> — data\n\n"
+            "Supports mm, cm, m, km, inches, feet, miles; mg, g, kg, tonnes, "
+            "ounces, pounds; ml, l, gallons; °C, °F, K; m/s, km/h, mph, knots; "
+            "bytes, KB, MB, GB, KiB, MiB; ms, seconds, minutes, hours, days, weeks; "
+            "m², km², hectares, acres."
+        ),
+    },
+    "tool.convert.result": {
+        "ru": "🔄 <b>{value} {source}</b> = <b>{result} {target}</b>",
+        "uk": "🔄 <b>{value} {source}</b> = <b>{result} {target}</b>",
+        "be": "🔄 <b>{value} {source}</b> = <b>{result} {target}</b>",
+        "en": "🔄 <b>{value} {source}</b> = <b>{result} {target}</b>",
+    },
+    "tool.convert.bad": {
+        "ru": "🔄 Не понял единицы. Обе должны быть из одной категории, например <code>/convert 10 km mi</code>.",
+        "uk": "🔄 Не зрозумів одиниці. Обидві мають бути з однієї категорії, наприклад <code>/convert 10 km mi</code>.",
+        "be": "🔄 Не зразумеў адзінкі. Абедзве павінны быць з адной катэгорыі, напрыклад <code>/convert 10 km mi</code>.",
+        "en": "🔄 I couldn't read those units. Both must be from the same category, e.g. <code>/convert 10 km mi</code>.",
+    },
+    "tool.date.help": {
+        "ru": "📅 <code>/date</code> — сейчас\n<code>/date 1700000000</code> — из Unix-времени\n<code>/date 2026-11-29 15:30</code> — в Unix-время\n<code>/date 29.11.2026</code> — тоже можно.",
+        "uk": "📅 <code>/date</code> — зараз\n<code>/date 1700000000</code> — з Unix-часу\n<code>/date 2026-11-29 15:30</code> — в Unix-час\n<code>/date 29.11.2026</code> — теж можна.",
+        "be": "📅 <code>/date</code> — зараз\n<code>/date 1700000000</code> — з Unix-часу\n<code>/date 2026-11-29 15:30</code> — у Unix-час\n<code>/date 29.11.2026</code> — таксама можна.",
+        "en": "📅 <code>/date</code> — now\n<code>/date 1700000000</code> — from Unix time\n<code>/date 2026-11-29 15:30</code> — to Unix time\n<code>/date 29.11.2026</code> — also accepted.",
+    },
+    "tool.date.result": {
+        "ru": "📅 <b>{utc}</b> UTC · <b>{local}</b> {zone}\n🕒 Unix: <code>{timestamp}</code>\n📆 ISO: <code>{iso}</code>",
+        "uk": "📅 <b>{utc}</b> UTC · <b>{local}</b> {zone}\n🕒 Unix: <code>{timestamp}</code>\n📆 ISO: <code>{iso}</code>",
+        "be": "📅 <b>{utc}</b> UTC · <b>{local}</b> {zone}\n🕒 Unix: <code>{timestamp}</code>\n📆 ISO: <code>{iso}</code>",
+        "en": "📅 <b>{utc}</b> UTC · <b>{local}</b> {zone}\n🕒 Unix: <code>{timestamp}</code>\n📆 ISO: <code>{iso}</code>",
+    },
+    "tool.date.bad": {
+        "ru": "📅 Не понял дату. Примеры: <code>/date 1700000000</code>, <code>/date 2026-11-29 15:30</code> или <code>/date 29.11.2026</code>.",
+        "uk": "📅 Не зрозумів дату. Приклади: <code>/date 1700000000</code>, <code>/date 2026-11-29 15:30</code> або <code>/date 29.11.2026</code>.",
+        "be": "📅 Не зразумеў дату. Прыклады: <code>/date 1700000000</code>, <code>/date 2026-11-29 15:30</code> або <code>/date 29.11.2026</code>.",
+        "en": "📅 I couldn't parse that date. Try <code>/date 1700000000</code>, <code>/date 2026-11-29 15:30</code> or <code>/date 29.11.2026</code>.",
+    },
+    "date.zone": {"ru": "Москва", "uk": "Київ", "be": "Мінск", "en": "Moscow"},
+    "tool.color.help": {
+        "ru": "🎨 Пришли цвет: <code>/color #FF8800</code>, <code>/color 255 136 0</code> или <code>/color rgb(255, 136, 0)</code>.",
+        "uk": "🎨 Надішли колір: <code>/color #FF8800</code>, <code>/color 255 136 0</code> або <code>/color rgb(255, 136, 0)</code>.",
+        "be": "🎨 Дай колер: <code>/color #FF8800</code>, <code>/color 255 136 0</code> або <code>/color rgb(255, 136, 0)</code>.",
+        "en": "🎨 Send a color: <code>/color #FF8800</code>, <code>/color 255 136 0</code> or <code>/color rgb(255, 136, 0)</code>.",
+    },
+    "tool.color.result": {
+        "ru": "🎨 <b>{hex}</b>\nRGB: <code>{red}, {green}, {blue}</code>\nHSL: <code>{hue}°, {saturation}%, {lightness}%</code>",
+        "uk": "🎨 <b>{hex}</b>\nRGB: <code>{red}, {green}, {blue}</code>\nHSL: <code>{hue}°, {saturation}%, {lightness}%</code>",
+        "be": "🎨 <b>{hex}</b>\nRGB: <code>{red}, {green}, {blue}</code>\nHSL: <code>{hue}°, {saturation}%, {lightness}%</code>",
+        "en": "🎨 <b>{hex}</b>\nRGB: <code>{red}, {green}, {blue}</code>\nHSL: <code>{hue}°, {saturation}%, {lightness}%</code>",
+    },
+    "tool.qr.help": {
+        "ru": "🧾 Пришли текст или ссылку: <code>/qr https://example.com</code>.",
+        "uk": "🧾 Надішли текст або посилання: <code>/qr https://example.com</code>.",
+        "be": "🧾 Дай тэкст або спасылку: <code>/qr https://example.com</code>.",
+        "en": "🧾 Send text or a link: <code>/qr https://example.com</code>.",
+    },
+    "tool.qr.caption": {
+        "ru": "🧾 <b>QR-код готов</b>\n<code>{text}</code>",
+        "uk": "🧾 <b>QR-код готовий</b>\n<code>{text}</code>",
+        "be": "🧾 <b>QR-код гатовы</b>\n<code>{text}</code>",
+        "en": "🧾 <b>QR code ready</b>\n<code>{text}</code>",
+    },
+    "tool.qr.long": {
+        "ru": "🧾 Слишком длинный текст для QR: максимум {limit} символов.",
+        "uk": "🧾 Занадто довгий текст для QR: максимум {limit} символів.",
+        "be": "🧾 Занадта доўгі тэкст для QR: максімум {limit} сімвалаў.",
+        "en": "🧾 Text is too long for a QR code: {limit} characters max.",
+    },
+    "tool.qr.bad": {
+        "ru": "🧾 Не получилось собрать QR-код. Попробуй текст покороче.",
+        "uk": "🧾 Не вдалося зібрати QR-код. Спробуй коротший текст.",
+        "be": "🧾 Не атрымалася сабраць QR-код. Паспрабуй карацейшы тэкст.",
+        "en": "🧾 Couldn't generate the QR code. Try shorter text.",
+    },
+    "tool.base.help": {
+        "ru": "🔢 <code>/base 255</code> — показать 2/8/10/16\n<code>/base ff hex</code> — разобрать hex\n<code>/base ff hex dec</code> — hex → dec\nОснования: 2–36, bin/oct/dec/hex.",
+        "uk": "🔢 <code>/base 255</code> — показати 2/8/10/16\n<code>/base ff hex</code> — розібрати hex\n<code>/base ff hex dec</code> — hex → dec\nОснови: 2–36, bin/oct/dec/hex.",
+        "be": "🔢 <code>/base 255</code> — паказаць 2/8/10/16\n<code>/base ff hex</code> — разабраць hex\n<code>/base ff hex dec</code> — hex → dec\nАсновы: 2–36, bin/oct/dec/hex.",
+        "en": "🔢 <code>/base 255</code> — show 2/8/10/16\n<code>/base ff hex</code> — parse hex\n<code>/base ff hex dec</code> — hex → dec\nBases: 2–36, bin/oct/dec/hex.",
+    },
+    "tool.base.result": {
+        "ru": "🔢 <b>DEC</b>\n<code>{dec}</code>\n\nHEX: <code>{hex}</code>\nBIN: <code>{binary}</code>\nOCT: <code>{octal}</code>",
+        "uk": "🔢 <b>DEC</b>\n<code>{dec}</code>\n\nHEX: <code>{hex}</code>\nBIN: <code>{binary}</code>\nOCT: <code>{octal}</code>",
+        "be": "🔢 <b>DEC</b>\n<code>{dec}</code>\n\nHEX: <code>{hex}</code>\nBIN: <code>{binary}</code>\nOCT: <code>{octal}</code>",
+        "en": "🔢 <b>DEC</b>\n<code>{dec}</code>\n\nHEX: <code>{hex}</code>\nBIN: <code>{binary}</code>\nOCT: <code>{octal}</code>",
+    },
+    "tool.base.converted": {
+        "ru": "↳ Основание {base}: <code>{value}</code>",
+        "uk": "↳ Основа {base}: <code>{value}</code>",
+        "be": "↳ Аснова {base}: <code>{value}</code>",
+        "en": "↳ Base {base}: <code>{value}</code>",
+    },
+    "tool.base.bad": {
+        "ru": "🔢 Не понял число или основание. Пример: <code>/base ff hex dec</code>.",
+        "uk": "🔢 Не зрозумів число або основу. Приклад: <code>/base ff hex dec</code>.",
+        "be": "🔢 Не зразумеў лік або аснову. Прыклад: <code>/base ff hex dec</code>.",
+        "en": "🔢 I couldn't parse the number or base. Example: <code>/base ff hex dec</code>.",
+    },
+    "tool.url.help": {
+        "ru": "🔗 <b>URL-кодирование</b>\n<code>/url encode привет мир</code>\n<code>/url decode %D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82</code>",
+        "uk": "🔗 <b>URL-кодування</b>\n<code>/url encode привіт світ</code>\n<code>/url decode %D0%BF%D1%80%D0%B8%D0%B2%D1%96%D1%82</code>",
+        "be": "🔗 <b>URL-кадаванне</b>\n<code>/url encode прывітанне свет</code>\n<code>/url decode %D0%BF%D1%80%D1%8B%D0%B2%D1%96%D1%82%D0%B0%D0%BD%D0%BD%D0%B5</code>",
+        "en": "🔗 <b>URL encoding</b>\n<code>/url encode hello world</code>\n<code>/url decode hello%20world</code>",
+    },
+    "tool.url.encoded": {
+        "ru": "🔗 URL-код:\n<code>{value}</code>",
+        "uk": "🔗 URL-код:\n<code>{value}</code>",
+        "be": "🔗 URL-код:\n<code>{value}</code>",
+        "en": "🔗 URL-encoded:\n<code>{value}</code>",
+    },
+    "tool.url.decoded": {
+        "ru": "🔗 Раскодировано:\n<code>{value}</code>",
+        "uk": "🔗 Розкодовано:\n<code>{value}</code>",
+        "be": "🔗 Раскадавана:\n<code>{value}</code>",
+        "en": "🔗 Decoded:\n<code>{value}</code>",
+    },
+    "tool.url.bad": {
+        "ru": "🔗 Некорректная URL-строка. Проверь %-последовательности.",
+        "uk": "🔗 Некоректний URL-рядок. Перевір %-послідовності.",
+        "be": "🔗 Некарэктны URL-радок. Правер %-паслядоўнасці.",
+        "en": "🔗 Invalid URL string. Check the %-escapes.",
     },
     "id.result": {
         "ru": "🪪 Твой ID: <code>{user_id}</code>\n💬 ID чата: <code>{chat_id}</code>{reply}",
