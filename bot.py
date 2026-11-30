@@ -221,6 +221,22 @@ async def on_startup(
             GROUP_COMMANDS, scope=BotCommandScopeAllChatAdministrators()
         )
 
+    # Приватный режим режет все обычные сообщения в группах: обращения по
+    # имени («Газява, привет») до бота вообще не доходят. Это нельзя включить
+    # через Bot API — только через BotFather, поэтому хотя бы предупреждаем.
+    with contextlib.suppress(TelegramAPIError):
+        me = await bot.me()
+        if not me.can_read_all_group_messages:
+            log.warning("Privacy mode включён: в группах бот видит только команды и @упоминания")
+            await alerts.notify(
+                "group",
+                "У бота включён privacy mode: в группах он не получает обычные "
+                "сообщения, только команды, реплаи и @упоминания. Из-за этого "
+                "«Газява, привет» не срабатывает. Открой @BotFather → /setprivacy "
+                "→ выбери бота → Disable.",
+                key="privacy-mode",
+            )
+
     # Кнопка Mini App рядом с полем ввода. Без публичного адреса (polling)
     # открывать нечего, поэтому молча пропускаем.
     app_url = miniapp.webapp_url(settings)

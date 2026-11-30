@@ -219,5 +219,14 @@ class SpamFilterTests(unittest.IsolatedAsyncioTestCase):
         message.delete.assert_awaited_once()
 
 
+class PrivacyWarningTests(unittest.TestCase):
+    def test_translation_covers_all_languages(self):
+        from i18n import LANGS, TR
+
+        for lang in LANGS:
+            with self.subTest(lang=lang):
+                self.assertTrue(TR["group.privacy"][lang])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -392,6 +392,9 @@ async def cmd_group(message: Message, bot: Bot, settings: Settings, store: Store
     text = t(lang, "group.panel")
     if missing:
         text += "\n\n" + t(lang, "group.need_rights", rights=", ".join(missing))
+    with contextlib.suppress(Exception):
+        if not (await bot.me()).can_read_all_group_messages:
+            text += "\n\n" + t(lang, "group.privacy")
     await message.reply(text)
 
 
