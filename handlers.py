@@ -74,6 +74,9 @@ log = logging.getLogger("handlers")
 router = Router()
 
 MAX_INPUT_CHARS = 6000
+# ИИ иногда висит на национальных провайдерах: не держим пользователя в
+# «печатает…» бесконечно, возвращаем запрос и честно отвечаем.
+AI_REPLY_TIMEOUT = 45.0
 CHUNK = 3000
 # Telegram: 4096 символов на сообщение. Оставляем запас под теги и экранирование.
 HTML_LIMIT = 3800
@@ -942,6 +945,17 @@ async def cb_image_more(
 
 
 # --------------------------------------------------------------------------- ядро
+# Приветствия не требуют модели: отвечаем сразу, без «печатает…» и списания.
+_GREETING_RE = re.compile(
+    r"(?i)^[\s!.,~]*("
+    r"привет\w*|здравствуй\w*|здарова|салют|хай|добрый\s+(?:день|утро|вечер)|"
+    r"привіт\w*|вітаю|добрый\s+(?:дзень|ранок|вечар)|"
+    r"добры\s+(?:дзень|ранок|вечар)|"
+    r"hi|hello|hey|yo|good\s+(?:morning|afternoon|evening)"
+    r")[\s!.,~]*$"
+)
+
+
 async def answer_with_ai(
     message: Message,
     *,
@@ -987,6 +1001,17 @@ async def answer_with_ai(
     if looks_like_jailbreak(question):
         log.info("Jailbreak-паттерн от %s: %r", user.id, question[:120])
         await message.reply(JAILBREAK_REFUSAL)
+        return
+
+    # «Газява, привет» — отвечаем мгновенно и без списания запроса. Раньше
+    # такое уходило к модели и могло висеть десятки секунд в «печатает…».
+    if (
+        image is None
+        and message.reply_to_message is None
+        and not files.wants_new_file(question)
+        and _GREETING_RE.fullmatch(question)
+    ):
+        await message.reply(t(lang, "chat.greeting"))
         return
 
     runtime: Runtime = await load_runtime(store, settings)
@@ -1131,19 +1156,30 @@ async def answer_with_ai(
     try:
         await ai.use_provider(runtime.provider, runtime.fallback)
         async with keep_typing(bot, message.chat.id):
-            answer = await ai.reply(
-                history,
-                payload_text,
-                model=chosen_model,
-                system_prompt=runtime.system_prompt,
-                image=image,
-                image_mime=image_mime,
-                vision_model=runtime.vision_model,
-                subject_note=subject_note,
-                style_note=style_note,
-                lang=lang,
-                task_lang=task_lang or detect_lang(question),
+            answer = await asyncio.wait_for(
+                ai.reply(
+                    history,
+                    payload_text,
+                    model=chosen_model,
+                    system_prompt=runtime.system_prompt,
+                    image=image,
+                    image_mime=image_mime,
+                    vision_model=runtime.vision_model,
+                    subject_note=subject_note,
+                    style_note=style_note,
+                    lang=lang,
+                    task_lang=task_lang or detect_lang(question),
+                ),
+                timeout=AI_REPLY_TIMEOUT,
             )
+    except TimeoutError:
+        if show:
+            await show.finish(ok=False)
+        if reserved:
+            await store.refund_consume(user.id, reserved)
+        log.warning("ИИ не ответил за %.0f с для %s", AI_REPLY_TIMEOUT, user.id)
+        await message.reply(t(lang, "err.ai_timeout"))
+        return
     except AIError as exc:
         if show:
             await show.finish(ok=False)
