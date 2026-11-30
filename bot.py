@@ -170,6 +170,7 @@ GROUP_COMMANDS = [
     BotCommand(command="rules", description="Правила чата"),
     BotCommand(command="captcha", description="Капча для новичков: on/off"),
     BotCommand(command="antimat", description="Фильтр мата: on/off"),
+    BotCommand(command="links", description="Фильтр ссылок: on/off"),
     BotCommand(command="raid", description="Анти-рейд: on/off/статус"),
     BotCommand(command="help", description="Справка"),
     BotCommand(command="group", description="Управление чатом"),
