@@ -701,10 +701,10 @@
     // friends/settings живут как подэкраны профиля, поэтому подсвечиваем «Профиль»
     var activeKey = state.tab;
     if (state.screen === "friends" || state.screen === "settings" || state.screen === "season") activeKey = "profile";
-    var keys = ["home", "stats", "tasks", "games", "leaks", "profile"];
+    var keys = ["home", "stats", "tasks", "games", "profile"];
     if (state.me && (state.me.is_admin || state.me.is_staff)) keys.push("admin");
     if (keys.indexOf(activeKey) === -1) activeKey = "home";
-    var icons = { home: "🏠", stats: "📈", tasks: "🎯", games: "🎲", leaks: "🗂", profile: "👤", admin: "🛠" };
+    var icons = { home: "🏠", stats: "📈", tasks: "🎯", games: "🎲", profile: "👤", admin: "🛠" };
 
     // Пересобираем док только при смене языка или состава вкладок — иначе сохраняем
     // «пилюлю» живой, чтобы её позиция плавно перетекала между вкладками.
@@ -2686,7 +2686,7 @@
   }
 
   // Направление анимации перехода между экранами
-  var TAB_ORDER = ["home", "stats", "tasks", "games", "leaks", "profile"];
+  var TAB_ORDER = ["home", "stats", "tasks", "games", "profile"];
   function setDir(dir) {
     view.setAttribute("data-dir", dir || "fwd");
   }
@@ -2961,7 +2961,6 @@
       state.screen = null;
       state.tab = value;
       if (value === "friends" && state.top == null) loadTop().then(render);
-      else if (value === "leaks") { render(); if (state.leaks == null) loadLeaks(); }
       else if (value === "tasks" && state.tools === null) { render(); ensureTools(); }
       else if (value === "admin") {
         if (state.adminData || state.adminUser || state.adminTicket) render();
