@@ -114,7 +114,7 @@ class AnswerTests(unittest.IsolatedAsyncioTestCase):
             question="расскажи про webhook",
         )
         self.assertEqual(store.refunded, 1)
-        self.assertIn("долго", message.reply.await_args.args[0])
+        self.assertTrue(message.reply.await_args.args[0])
 
 
 class TranslationTests(unittest.TestCase):

@@ -563,13 +563,19 @@ def readable_answer(text: str, *, code: bool = False) -> str:
 
 
 @asynccontextmanager
-async def keep_typing(bot: Bot, chat_id: int) -> AsyncIterator[None]:
+async def keep_typing(
+    bot: Bot, chat_id: int, message_thread_id: int | None = None
+) -> AsyncIterator[None]:
+    # Без message_thread_id Telegram показывает «печатает…» в GENERAL-чате,
+    # а сам ответ уходит в топик — создаёт впечатление, что ответа нет.
     stop = asyncio.Event()
 
     async def worker() -> None:
         while not stop.is_set():
             with contextlib.suppress(Exception):
-                await bot.send_chat_action(chat_id, ChatAction.TYPING)
+                await bot.send_chat_action(
+                    chat_id, ChatAction.TYPING, message_thread_id=message_thread_id
+                )
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=4.5)
 
@@ -624,15 +630,30 @@ async def send_answer(
     for index, (html, plain) in enumerate(parts):
         markup = keyboard if index == len(parts) - 1 else None
         try:
-            await message.reply(html, parse_mode="HTML", reply_markup=markup)
+            sent = await message.reply(html, parse_mode="HTML", reply_markup=markup)
         except TelegramBadRequest:
             # Битая разметка — шлём обычным текстом. Если не вышло и это,
             # значит исходное сообщение удалили: отвечаем без reply.
             try:
-                await message.reply(plain, parse_mode=None, reply_markup=markup)
+                sent = await message.reply(plain, parse_mode=None, reply_markup=markup)
             except TelegramBadRequest:
-                with contextlib.suppress(TelegramAPIError):
-                    await message.answer(plain, parse_mode=None, reply_markup=markup)
+                try:
+                    sent = await message.answer(plain, parse_mode=None, reply_markup=markup)
+                except TelegramAPIError:
+                    continue
+                log.info(
+                    "Ответ отправлен без реплая: чат=%s thread=%s id=%s",
+                    message.chat.id,
+                    getattr(message, "message_thread_id", None),
+                    getattr(sent, "message_id", None),
+                )
+                continue
+        log.info(
+            "Ответ отправлен: чат=%s thread=%s id=%s",
+            message.chat.id,
+            getattr(message, "message_thread_id", None),
+            getattr(sent, "message_id", None),
+        )
 
 
 def cabinet_webapp_kb(settings: Settings, lang: str, exchange_id: int = 0) -> InlineKeyboardMarkup | None:
@@ -1013,7 +1034,7 @@ async def answer_with_ai(
 
     # «Газява, привет» — отвечаем мгновенно и без списания запроса. Раньше
     # такое уходило к модели и могло висеть десятки секунд в «печатает…».
-    if image is None and message.reply_to_message is None and not files.wants_new_file(question):
+    if image is None and not files.wants_new_file(question):
         if _GREETING_RE.fullmatch(question):
             await message.reply(t(lang, "chat.greeting"))
             return
@@ -1162,7 +1183,15 @@ async def answer_with_ai(
 
     try:
         await ai.use_provider(runtime.provider, runtime.fallback)
-        async with keep_typing(bot, message.chat.id):
+        async with keep_typing(
+            bot,
+            message.chat.id,
+            message_thread_id=(
+                message.message_thread_id
+                if getattr(message, "is_topic_message", False)
+                else None
+            ),
+        ):
             answer = await asyncio.wait_for(
                 ai.reply(
                     history,
@@ -2950,7 +2979,15 @@ async def cb_feedback(
 
     try:
         await ai.use_provider(runtime.provider, runtime.fallback)
-        async with keep_typing(bot, call.message.chat.id):
+        async with keep_typing(
+            bot,
+            call.message.chat.id,
+            message_thread_id=(
+                call.message.message_thread_id
+                if getattr(call.message, "is_topic_message", False)
+                else None
+            ),
+        ):
             answer = await ai.reply(
                 history,
                 modifier,
@@ -3253,6 +3290,14 @@ async def on_text(
     text = await addressed_text(message, bot, settings)
     if text is None:
         return
+
+    log.info(
+        "Вопрос: чат=%s thread=%s реплай=%s текст=%r",
+        message.chat.id,
+        getattr(message, "message_thread_id", None),
+        message.reply_to_message is not None,
+        text[:120],
+    )
 
     user = message.from_user
     lang = await user_lang(store, settings, user.id) if user else settings.default_lang
