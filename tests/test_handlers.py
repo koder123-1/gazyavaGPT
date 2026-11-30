@@ -51,6 +51,9 @@ class FakeStore:
     async def refund_consume(self, user_id, reserved="free"):
         self.refunded += 1
 
+    async def xp(self, user_id):
+        return 0
+
     async def add_exchange(self, *args, **kwargs):
         return None
 
@@ -82,12 +85,12 @@ class AnswerTests(unittest.IsolatedAsyncioTestCase):
         self.bot = SimpleNamespace(send_chat_action=AsyncMock())
 
     async def test_greeting_is_instant_and_free(self):
-        for text in ("привет", "Газява привет", "Привіт", "Вітаю", "hello"):
+        for text in ("привет", "Газява привет", "Привіт", "Вітаю", "hello", "как дела", "Газява как дела", "how are you"):
             with self.subTest(text=text):
                 store, ai, message = FakeStore(), make_ai(), make_message(text)
-                # «Газява привет» в личке приходит как есть — обращение режет
+                # «Газява …» в личке приходит как есть — обращение режет
                 # addressed_text, но ядро получает уже очищенный текст.
-                question = text.split()[-1] if text.startswith("Газява") else text
+                question = text[len("Газява "):] if text.startswith("Газява ") else text
                 await answer_with_ai(
                     message,
                     bot=self.bot,
@@ -98,7 +101,7 @@ class AnswerTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(store.consumed, 0)
                 ai.reply.assert_not_awaited()
-                self.assertIn("Привет", message.reply.await_args.args[0])
+                self.assertTrue(message.reply.await_args.args[0])
 
     async def test_timeout_refunds_and_answers(self):
         store, ai, message = FakeStore(), make_ai(side_effect=TimeoutError()), make_message("расскажи про webhook")
@@ -116,7 +119,7 @@ class AnswerTests(unittest.IsolatedAsyncioTestCase):
 
 class TranslationTests(unittest.TestCase):
     def test_new_keys_cover_all_languages(self):
-        for key in ("chat.greeting", "err.ai_timeout"):
+        for key in ("chat.greeting", "chat.how_are_you", "err.ai_timeout"):
             for lang in LANGS:
                 with self.subTest(key=key, lang=lang):
                     self.assertTrue(TR[key][lang])

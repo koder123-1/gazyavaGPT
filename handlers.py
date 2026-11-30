@@ -954,6 +954,14 @@ _GREETING_RE = re.compile(
     r"hi|hello|hey|yo|good\s+(?:morning|afternoon|evening)"
     r")[\s!.,~]*$"
 )
+# «Как дела?» и короткие варианты тоже не требуют модели.
+_SMALL_TALK_RE = re.compile(
+    r"(?i)^[\s!.,~]*("
+    r"как\s+(?:ты\s+)?дела|как\s+(?:у\s+тебя\s+)?дела|что\s+нового|как\s+жизнь|"
+    r"як\s+(?:в\s+тебе\s+)?справи|што\s+новага|як\s+маёвы\s+справы|"
+    r"how\s+are\s+you|how\s+are\s+things|what'?s\s+up|how'?s\s+it\s+going"
+    r")[\s!.,~?]*$"
+)
 
 
 async def answer_with_ai(
@@ -1005,14 +1013,13 @@ async def answer_with_ai(
 
     # «Газява, привет» — отвечаем мгновенно и без списания запроса. Раньше
     # такое уходило к модели и могло висеть десятки секунд в «печатает…».
-    if (
-        image is None
-        and message.reply_to_message is None
-        and not files.wants_new_file(question)
-        and _GREETING_RE.fullmatch(question)
-    ):
-        await message.reply(t(lang, "chat.greeting"))
-        return
+    if image is None and message.reply_to_message is None and not files.wants_new_file(question):
+        if _GREETING_RE.fullmatch(question):
+            await message.reply(t(lang, "chat.greeting"))
+            return
+        if _SMALL_TALK_RE.fullmatch(question):
+            await message.reply(t(lang, "chat.how_are_you"))
+            return
 
     runtime: Runtime = await load_runtime(store, settings)
 
