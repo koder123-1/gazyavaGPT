@@ -3259,7 +3259,10 @@
   // ---------------------------------------------------------------- эффекты
   (function initFx() {
     var raf = 0, last = null;
+    var finePointer = window.matchMedia &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     document.addEventListener("pointermove", function (event) {
+      if (!finePointer) return;
       var target = event.target;
       var card = target && target.closest ? target.closest(".card") : null;
       last = { card: card, x: event.clientX, y: event.clientY };

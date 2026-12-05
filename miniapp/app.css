@@ -730,3 +730,40 @@ html[data-theme="light"] .input{background:rgba(255,255,255,.5)}
   h1{animation:none}
 }
 @media(max-width:380px){h1{font-size:29px}.hero .value{font-size:50px}.tabs{left:9px;right:9px}}
+
+/* На телефонах фон должен анимироваться только композитным transform:
+   отключаем дорогие blur/blend, движущуюся сетку, звёзды и орбы. */
+@media(max-width:700px),(pointer:coarse){
+  .bg-fx{transition:none;background:linear-gradient(180deg,rgba(4,7,18,.02),rgba(4,7,18,.12))}
+  .bg-fx::before,.bg-fx::after,.bg-fx .orb,.bg-fx .starfield,.bg-fx .float-dot{display:none}
+  .aurora-ring{
+    width:138vw;height:39vh;left:-19vw;top:-5vh;opacity:.34;
+    mix-blend-mode:normal;filter:none;-webkit-mask-image:none;mask-image:none;
+    background-image:
+      linear-gradient(108deg,transparent 8%,rgba(var(--acc-rgb),.08) 26%,rgba(var(--acc-rgb),.28) 36%,var(--o3) 47%,var(--o2) 57%,transparent 76%),
+      radial-gradient(ellipse at 50% 52%,rgba(var(--acc-rgb),.15),transparent 70%);
+    background-size:100% 100%;animation:aurora-mobile 30s ease-in-out infinite alternate;
+  }
+  .ring1{transform:rotate(-10deg) skewY(-6deg)}
+  .ring2{
+    width:128vw;height:34vh;left:-14vw;top:11vh;opacity:.23;
+    background-image:
+      linear-gradient(105deg,transparent 12%,var(--o3) 34%,rgba(var(--acc-rgb),.2) 47%,var(--o2) 58%,transparent 78%),
+      radial-gradient(ellipse at 48% 50%,rgba(var(--acc-rgb),.11),transparent 68%);
+    animation-name:aurora-mobile-secondary;animation-duration:38s;
+  }
+  .card,.tile,.stat,.pkg,.item,.admin-tile,.admin-item{
+    backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)
+  }
+}
+@keyframes aurora-mobile{
+  from{transform:translate3d(-3vw,-1vh,0) rotate(-10deg) skewY(-6deg)}
+  to{transform:translate3d(4vw,3vh,0) rotate(-4deg) skewY(-2deg)}
+}
+@keyframes aurora-mobile-secondary{
+  from{transform:translate3d(3vw,1vh,0) rotate(10deg) skewY(5deg)}
+  to{transform:translate3d(-4vw,-2vh,0) rotate(4deg) skewY(2deg)}
+}
+@media(max-width:700px) and (prefers-reduced-motion:reduce){
+  .aurora-ring{animation:none;transform:none}
+}
