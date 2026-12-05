@@ -3262,16 +3262,20 @@
     document.addEventListener("pointermove", function (event) {
       var target = event.target;
       var card = target && target.closest ? target.closest(".card") : null;
-      if (!card) return;
       last = { card: card, x: event.clientX, y: event.clientY };
       if (raf) return;
       raf = requestAnimationFrame(function () {
         raf = 0;
         if (!last) return;
-        var rect = last.card.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        last.card.style.setProperty("--mx", ((last.x - rect.left) / rect.width * 100).toFixed(1) + "%");
-        last.card.style.setProperty("--my", ((last.y - rect.top) / rect.height * 100).toFixed(1) + "%");
+        document.documentElement.style.setProperty("--pointer-x", (last.x / Math.max(1, window.innerWidth) * 100).toFixed(1) + "%");
+        document.documentElement.style.setProperty("--pointer-y", (last.y / Math.max(1, window.innerHeight) * 100).toFixed(1) + "%");
+        if (last.card) {
+          var rect = last.card.getBoundingClientRect();
+          if (rect.width && rect.height) {
+            last.card.style.setProperty("--mx", ((last.x - rect.left) / rect.width * 100).toFixed(1) + "%");
+            last.card.style.setProperty("--my", ((last.y - rect.top) / rect.height * 100).toFixed(1) + "%");
+          }
+        }
       });
     }, { passive: true });
 
