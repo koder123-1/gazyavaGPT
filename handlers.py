@@ -633,16 +633,19 @@ async def send_answer(
             sent = await message.reply(html, parse_mode="HTML", reply_markup=markup)
         except TelegramBadRequest:
             # Битая разметка — шлём обычным текстом. Если не вышло и это,
-            # значит исходное сообщение удалили: отвечаем без reply.
+            # отбрасываем клавиатуру: Web App/устаревшая кнопка тоже могут
+            # мешать отправке. Сначала сохраняем привязку к вопросу и теме.
             try:
                 sent = await message.reply(plain, parse_mode=None, reply_markup=markup)
             except TelegramBadRequest:
                 try:
-                    sent = await message.answer(plain, parse_mode=None, reply_markup=markup)
-                except TelegramAPIError:
-                    continue
+                    sent = await message.reply(plain, parse_mode=None)
+                except TelegramBadRequest:
+                    # Исходное сообщение могли удалить; Message.answer
+                    # сохраняет message_thread_id для темы форума.
+                    sent = await message.answer(plain, parse_mode=None)
                 log.info(
-                    "Ответ отправлен без реплая: чат=%s thread=%s id=%s",
+                    "Ответ отправлен без кнопок: чат=%s thread=%s id=%s",
                     message.chat.id,
                     getattr(message, "message_thread_id", None),
                     getattr(sent, "message_id", None),
@@ -656,9 +659,15 @@ async def send_answer(
         )
 
 
-def cabinet_webapp_kb(settings: Settings, lang: str, exchange_id: int = 0) -> InlineKeyboardMarkup | None:
-    """Кнопка «📱 Открыть в приложении» под ответом ИИ — открывает Mini App с этим ответом."""
-    if not settings.use_webhook:
+def cabinet_webapp_kb(
+    settings: Settings,
+    lang: str,
+    exchange_id: int = 0,
+    *,
+    chat_type: str = "private",
+) -> InlineKeyboardMarkup | None:
+    """Открывает ответ в Mini App; Telegram разрешает web_app только в личке."""
+    if not settings.use_webhook or chat_type != "private":
         return None
     url = settings.base_url.rstrip("/") + "/app"
     if exchange_id:
@@ -1277,7 +1286,9 @@ async def answer_with_ai(
             answer,
             code=code_view,
             lang=lang,
-            keyboard=cabinet_webapp_kb(settings, lang, exchange_id),
+            keyboard=cabinet_webapp_kb(
+                settings, lang, exchange_id, chat_type=message.chat.type
+            ),
         )
 
     if deliver:

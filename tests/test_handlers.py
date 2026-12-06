@@ -1,11 +1,18 @@
 """Тесты быстрых ответов и таймаута ИИ."""
 
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
+
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from aiogram.filters import Command
+from aiogram.methods import SendMessage
+from aiogram.types import Chat, Message, Update, User
 
 from config import Settings
-from handlers import answer_with_ai
+from handlers import answer_with_ai, cabinet_webapp_kb, cmd_ai, on_text, send_answer
 from i18n import LANGS, TR
 
 
@@ -123,6 +130,125 @@ class TranslationTests(unittest.TestCase):
             for lang in LANGS:
                 with self.subTest(key=key, lang=lang):
                     self.assertTrue(TR[key][lang])
+
+
+class GroupAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.settings = Settings(
+            bot_token="123456:TESTTOKEN",
+            base_url="https://example.com",
+            default_lang="ru",
+            aliases=("газява", "газик"),
+        )
+        self.bot = Bot(self.settings.bot_token)
+        self.bot._me = User(id=self.bot.id, is_bot=True, first_name="Газява", username="gazyavagptbot")
+        self.store, self.ai = FakeStore(), make_ai()
+        self.dispatcher = Dispatcher(settings=self.settings, store=self.store, ai=self.ai, images=SimpleNamespace())
+        router = Router()
+        router.message.register(cmd_ai, Command("ai"))
+        router.message.register(on_text, F.text)
+        self.dispatcher.include_router(router)
+
+    async def asyncTearDown(self):
+        await self.dispatcher.storage.close()
+        await self.bot.session.close()
+
+    def message(self, text, *, chat_type="supergroup", topic=None, reply_to=None):
+        return Message(
+            message_id=101,
+            date=datetime.now(timezone.utc),
+            chat=Chat(id=42 if chat_type == "private" else -100123, type=chat_type),
+            from_user=User(id=42, is_bot=False, first_name="Участник"),
+            text=text,
+            message_thread_id=topic,
+            is_topic_message=topic is not None,
+            reply_to_message=reply_to,
+        ).as_(self.bot)
+
+    async def dispatch(self, message):
+        calls = []
+
+        async def request(bot, method, timeout=None):
+            if isinstance(method, SendMessage):
+                # Telegram отвергает всю отправку, если web_app кнопка
+                # прикреплена в группе. В тесте моделируем это ограничение.
+                if method.chat_id < 0 and method.reply_markup:
+                    for row in method.reply_markup.inline_keyboard:
+                        if any(button.web_app for button in row):
+                            raise TelegramBadRequest(method=method, message="BUTTON_TYPE_INVALID")
+                calls.append(method)
+                return message
+            return True
+
+        with patch.object(self.bot.session, "make_request", AsyncMock(side_effect=request)), patch("handlers.gamification.on_answer", AsyncMock(return_value={})):
+            await self.dispatcher.feed_update(self.bot, Update(update_id=1, message=message))
+        return calls
+
+    async def test_group_supergroup_and_topic_receive_the_answer(self):
+        for chat_type, topic in (("group", None), ("supergroup", None), ("supergroup", 77)):
+            with self.subTest(chat_type=chat_type, topic=topic):
+                calls = await self.dispatch(self.message("/ai почему небо голубое", chat_type=chat_type, topic=topic))
+                self.assertEqual(len(calls), 1)
+                self.assertIn("Ответ ИИ", calls[0].text)
+                self.assertEqual(calls[0].chat_id, -100123)
+                self.assertEqual(calls[0].message_thread_id, topic)
+                self.assertEqual(calls[0].reply_parameters.message_id, 101)
+                self.assertIsNone(calls[0].reply_markup)
+
+    async def test_alias_mention_and_reply_address_the_bot(self):
+        replied = self.message("Предыдущий ответ").model_copy(update={"from_user": self.bot._me})
+        for text, reply_to in (("Газява, объясни радугу", None), ("@gazyavagptbot объясни радугу", None), ("объясни подробнее", replied)):
+            with self.subTest(text=text):
+                calls = await self.dispatch(self.message(text, reply_to=reply_to, topic=77))
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0].message_thread_id, 77)
+
+    async def test_unaddressed_chat_and_other_bots_commands_are_ignored(self):
+        for text in ("привет всем", "/ai@anotherbot вопрос"):
+            with self.subTest(text=text):
+                self.assertEqual(await self.dispatch(self.message(text)), [])
+        self.ai.reply.assert_not_awaited()
+
+    async def test_private_chat_keeps_the_miniapp_button(self):
+        calls = await self.dispatch(self.message("объясни радугу", chat_type="private"))
+        self.assertEqual(len(calls), 1)
+        button = calls[0].reply_markup.inline_keyboard[0][0]
+        self.assertEqual(button.web_app.url, "https://example.com/app?answer=1")
+
+    async def test_webapp_keyboard_is_only_for_private_chats(self):
+        self.assertIsNotNone(cabinet_webapp_kb(self.settings, "ru", 1))
+        for chat_type in ("group", "supergroup", "channel"):
+            self.assertIsNone(cabinet_webapp_kb(self.settings, "ru", 1, chat_type=chat_type))
+
+    async def test_invalid_keyboard_is_removed_from_delivery_retry(self):
+        message = self.message("вопрос", topic=77)
+        invalid = cabinet_webapp_kb(self.settings, "ru", 1)
+        method = SendMessage(chat_id=message.chat.id, text="answer")
+        error = TelegramBadRequest(method=method, message="BUTTON_TYPE_INVALID")
+        with patch.object(Message, "reply", AsyncMock(side_effect=[error, error, message])) as reply:
+            await send_answer(message, "Ответ", keyboard=invalid)
+        self.assertEqual(reply.await_count, 3)
+        self.assertNotIn("reply_markup", reply.await_args.kwargs)
+
+    async def test_deleted_question_falls_back_to_same_topic_without_keyboard(self):
+        message = self.message("вопрос", topic=77)
+        error = TelegramBadRequest(method=SendMessage(chat_id=-100123, text="answer"), message="message to be replied not found")
+        with patch.object(Message, "reply", AsyncMock(side_effect=error)), patch.object(self.bot.session, "make_request", AsyncMock(return_value=message)) as request:
+            await send_answer(message, "Ответ")
+        sent = request.await_args.args[1]
+        self.assertEqual(sent.chat_id, -100123)
+        self.assertEqual(sent.message_thread_id, 77)
+        self.assertIsNone(sent.reply_parameters)
+        self.assertIsNone(sent.reply_markup)
+
+    async def test_final_delivery_error_is_not_reported_as_success(self):
+        message = self.message("вопрос")
+        method = SendMessage(chat_id=-100123, text="answer")
+        bad_request = TelegramBadRequest(method=method, message="message to be replied not found")
+        forbidden = TelegramForbiddenError(method=method, message="bot was kicked")
+        with patch.object(Message, "reply", AsyncMock(side_effect=bad_request)), patch.object(Message, "answer", AsyncMock(side_effect=forbidden)):
+            with self.assertRaises(TelegramForbiddenError):
+                await send_answer(message, "Ответ")
 
 
 if __name__ == "__main__":
