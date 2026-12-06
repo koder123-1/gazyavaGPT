@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 from config import Settings
 from billing import IMAGE_CREDIT_CENTS, REQUEST_CREDIT_CENTS, TEXT_COST_CENTS, validate_cents
 from wallet import MemoryWallet, PostgresWallet, migrate_wallets
+from referralstore import MemoryReferrals, PostgresReferrals, REFERRAL_SCHEMA, migrate_referrals
 
 log = logging.getLogger("store")
 
@@ -69,6 +70,15 @@ class Store(Protocol):
         self, referrer_id: int, invited_id: int, window_seconds: int = 900,
         *, reward_cents: int = 0, invited_cents: int = 0,
     ) -> bool: ...
+    async def queue_referral(
+        self, referrer_id: int, invited_id: int, window_seconds: int = 86400,
+        *, reward_cents: int = 2500, invited_cents: int = 3,
+    ) -> dict: ...
+    async def record_referral_network(self, user_id: int, fingerprint: str) -> dict: ...
+    async def settle_referrals(self, user_id: int, limit: int = 50) -> list[dict]: ...
+    async def referral_guard_summary(self, user_id: int) -> dict: ...
+    async def referral_review_items(self, limit: int = 10) -> list[dict]: ...
+    async def review_referral(self, invited_id: int, approve: bool, reviewed_by: int = 0) -> dict: ...
     async def referral_count(self, user_id: int) -> int: ...
     async def referral_top(self, limit: int = 10) -> list[dict]: ...
 
@@ -225,7 +235,7 @@ class Store(Protocol):
 
 
 # --------------------------------------------------------------------------- память
-class MemoryStore(MemoryWallet):
+class MemoryStore(MemoryReferrals, MemoryWallet):
     """Данные живут в процессе. После рестарта всё пропадает — только для разработки."""
 
     def __init__(self) -> None:
@@ -252,6 +262,8 @@ class MemoryStore(MemoryWallet):
         self._promo_uses: dict[str, set[int]] = {}
         self._leaks: dict[int, dict] = {}
         self._referrals: dict[int, dict] = {}
+        self._referral_networks: dict[tuple[int, str], dict] = {}
+        self._referral_network_state: dict[int, dict] = {}
         self._season_xp: dict[str, dict[int, int]] = {}
         self._achievements: dict[int, set[str]] = defaultdict(set)
         self._seq = 0
@@ -545,18 +557,23 @@ class MemoryStore(MemoryWallet):
             "referrer_id": referrer_id,
             "invited_id": invited_id,
             "created_at": datetime.now(UTC),
+            "status": "credited",
+            "reward_cents": reward_cents,
+            "invited_cents": invited_cents,
         }
         return True
 
     async def referral_count(self, user_id: int) -> int:
         return sum(
-            1 for row in self._referrals.values() if row["referrer_id"] == user_id
+            1 for row in self._referrals.values()
+            if row["referrer_id"] == user_id and row.get("status", "credited") == "credited"
         )
 
     async def referral_top(self, limit: int = 10) -> list[dict]:
         counts: dict[int, int] = defaultdict(int)
         for row in self._referrals.values():
-            counts[row["referrer_id"]] += 1
+            if row.get("status", "credited") == "credited":
+                counts[row["referrer_id"]] += 1
         rows = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         result = []
         for user_id, count in rows[: max(1, limit)]:
@@ -1289,7 +1306,7 @@ def normalize_db_url(url: str) -> tuple[str, bool]:
     return dsn, use_ssl
 
 
-class PostgresStore(PostgresWallet):
+class PostgresStore(PostgresReferrals, PostgresWallet):
     def __init__(self, database_url: str) -> None:
         self._dsn, self._ssl = normalize_db_url(database_url)
         try:
@@ -1327,6 +1344,7 @@ class PostgresStore(PostgresWallet):
         async with self._pool.acquire() as conn:
             await conn.execute(SCHEMA)
             await migrate_wallets(conn)
+            await migrate_referrals(conn)
         log.info("Postgres подключён, схема проверена")
 
     async def close(self) -> None:
@@ -1694,8 +1712,8 @@ class PostgresStore(PostgresWallet):
         async with self._pool.acquire() as conn, conn.transaction():
             value = await conn.fetchval(
                 """
-                INSERT INTO referrals (referrer_id, invited_id)
-                SELECT $1::bigint, $2::bigint
+                INSERT INTO referrals (referrer_id, invited_id, reward_cents, invited_cents)
+                SELECT $1::bigint, $2::bigint, $4::bigint, $5::bigint
                 WHERE EXISTS (
                         SELECT 1 FROM users WHERE user_id = $1 AND NOT banned
                       )
@@ -1714,6 +1732,8 @@ class PostgresStore(PostgresWallet):
                 referrer_id,
                 invited_id,
                 max(1, int(window_seconds)),
+                reward_cents,
+                invited_cents,
             )
             if value is None:
                 return False
@@ -1725,7 +1745,7 @@ class PostgresStore(PostgresWallet):
     async def referral_count(self, user_id: int) -> int:
         assert self._pool is not None
         value = await self._pool.fetchval(
-            "SELECT count(*) FROM referrals WHERE referrer_id = $1", user_id
+            "SELECT count(*) FROM referrals WHERE referrer_id = $1 AND status = 'credited'", user_id
         )
         return int(value or 0)
 
@@ -1738,6 +1758,7 @@ class PostgresStore(PostgresWallet):
                    count(*) AS count
             FROM referrals r
             LEFT JOIN users u ON u.user_id = r.referrer_id
+            WHERE r.status = 'credited'
             GROUP BY r.referrer_id, u.first_name, u.username
             ORDER BY count DESC, r.referrer_id
             LIMIT $1
@@ -2967,7 +2988,7 @@ CREATE TABLE IF NOT EXISTS leaks (
     downloads   INTEGER NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-"""
+""" + REFERRAL_SCHEMA
 
 
 def create_store(settings: Settings) -> Store:

@@ -107,6 +107,7 @@ def main_kb(role: str | None = ROLE_ADMIN) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="🎟 Промокоды", callback_data="adm:promo"),
+            InlineKeyboardButton(text="🛡 Рефералы", callback_data="refguard:menu"),
         ],
         [
             InlineKeyboardButton(text="🔍 Найти по ID", callback_data="adm:find"),

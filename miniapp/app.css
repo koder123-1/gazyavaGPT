@@ -203,6 +203,10 @@ html[data-theme="light"] .tabs{box-shadow:0 20px 50px -24px rgba(15,23,42,.25),0
 .stat::after{content:"";position:absolute;inset:auto -20% -40% -20%;height:70%;background:radial-gradient(ellipse at center,rgba(var(--acc-rgb),.12),transparent 70%);pointer-events:none}
 .stat-value{font-size:26px;font-weight:800;color:var(--tx);letter-spacing:-.03em;font-variant-numeric:tabular-nums;background:linear-gradient(135deg,var(--tx),var(--ink));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
 .stat-label{font-size:10px;color:var(--hint);margin-top:4px;line-height:1.2;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.referral-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px}
+.referral-note{font-size:13px;line-height:1.5;color:var(--tx2)}
+.referral-note .row-title{margin-bottom:6px}
+.card.referral-warning{border-color:rgba(245,158,11,.5)}
 
 /* ─── Lists, packages, games, misc ─── */
 .item{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid var(--st);border-radius:16px;margin-bottom:8px}

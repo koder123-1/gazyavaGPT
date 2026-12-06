@@ -131,7 +131,13 @@
       stat_today: "Запросов сегодня", stat_total: "Всего запросов", stat_left: "Осталось",
       stat_streak: "Серия бонусов", stat_invites: "Приглашено друзей", days: "дн.",
       friends_title: "👥 Приглашай друзей",
-      friends_hint: "За каждого нового друга: тебе +{reward}, другу +{friend} на внутренний баланс.",
+      friends_hint: "За подтверждённого нового друга тебе +{reward} внутренних кредитов. Другу — {initial} стартового кредита один раз и +{friend} после подтверждения.",
+      friends_activation: "Для активации вы оба открываете кабинет в Telegram. Один бонус на человека; повторные IP проверяются. Общий IP или другой аккаунт с этого IP за последние 24 часа — бонусы ожидают проверки.",
+      referral_status: "Статусы приглашений", referral_pending: "Ожидают", referral_review: "На проверке", referral_credited: "Начислены",
+      referral_warning_title: "Бонусы на проверке",
+      referral_warning: "Несколько аккаунтов используют этот IP. Бонусы требуют проверки; общая сеть не доказывает злоупотребление. Автоматического бана нет.",
+      referral_check_title: "Ожидается активация",
+      referral_check_hint: "Откройте кабинет в Telegram. Если проверка недоступна, свяжитесь с поддержкой.",
       friends_link: "Твоя ссылка", copy: "Скопировать", copied: "Ссылка скопирована",
       share: "Поделиться", friends_count: "Уже приглашено: {n}",
       friends_top: "Топ приглашающих", friends_empty: "Пока никого — стань первым!",
@@ -235,7 +241,13 @@
       stat_today: "Запитів сьогодні", stat_total: "Усього запитів", stat_left: "Залишилось",
       stat_streak: "Серія бонусів", stat_invites: "Запрошено друзів", days: "дн.",
       friends_title: "👥 Запрошуй друзів",
-      friends_hint: "За кожного нового друга: тобі +{reward}, другу +{friend} на внутрішній баланс.",
+      friends_hint: "За підтвердженого нового друга тобі +{reward} внутрішніх кредитів. Другу — {initial} стартового кредиту один раз і +{friend} після підтвердження.",
+      friends_activation: "Для активації ви обоє відкриваєте кабінет у Telegram. Один бонус на людину; повторні IP перевіряються. Спільний IP або інший акаунт із цього IP за останні 24 години — бонуси очікують перевірки.",
+      referral_status: "Статуси запрошень", referral_pending: "Очікують", referral_review: "На перевірці", referral_credited: "Нараховані",
+      referral_warning_title: "Бонуси на перевірці",
+      referral_warning: "Кілька акаунтів використовують цей IP. Бонуси потребують перевірки; спільна мережа не доводить зловживання. Автоматичного бану немає.",
+      referral_check_title: "Очікується активація",
+      referral_check_hint: "Відкрийте кабінет у Telegram. Якщо перевірка недоступна, зверніться до підтримки.",
       friends_link: "Твоє посилання", copy: "Скопіювати", copied: "Посилання скопійовано",
       share: "Поділитися", friends_count: "Уже запрошено: {n}",
       friends_top: "Топ запрошуючих", friends_empty: "Поки нікого — стань першим!",
@@ -339,7 +351,13 @@
       stat_today: "Запытаў сёння", stat_total: "Усяго запытаў", stat_left: "Засталося",
       stat_streak: "Серыя бонусаў", stat_invites: "Запрошана сяброў", days: "дз.",
       friends_title: "👥 Запрашай сяброў",
-      friends_hint: "За кожнага новага сябра: табе +{reward}, сябру +{friend} на ўнутраны баланс.",
+      friends_hint: "За пацверджанага новага сябра табе +{reward} унутраных крэдытаў. Сябру — {initial} стартавага крэдыту адзін раз і +{friend} пасля пацвярджэння.",
+      friends_activation: "Для актывацыі вы абодва адкрываеце кабінет у Telegram. Адзін бонус на чалавека; паўторныя IP правяраюцца. Агульны IP або іншы акаўнт з гэтага IP за апошнія 24 гадзіны — бонусы чакаюць праверкі.",
+      referral_status: "Статусы запрашэнняў", referral_pending: "Чакаюць", referral_review: "На праверцы", referral_credited: "Налічаныя",
+      referral_warning_title: "Бонусы на праверцы",
+      referral_warning: "Некалькі акаўнтаў выкарыстоўваюць гэты IP. Бонусы патрабуюць праверкі; агульная сетка не даказвае злоўжыванне. Аўтаматычнага бана няма.",
+      referral_check_title: "Чакаецца актывацыя",
+      referral_check_hint: "Адкрыйце кабінет у Telegram. Калі праверка недаступная, звярніцеся ў падтрымку.",
       friends_link: "Тваё спасылка", copy: "Скапіраваць", copied: "Спасылка скапіравана",
       share: "Падзяліцца", friends_count: "Ужо запрошана: {n}",
       friends_top: "Топ запрашальнікаў", friends_empty: "Пакуль нікога — стань першым!",
@@ -443,7 +461,13 @@
       stat_today: "Requests today", stat_total: "Total requests", stat_left: "Left",
       stat_streak: "Bonus streak", stat_invites: "Friends invited", days: "d",
       friends_title: "👥 Invite friends",
-      friends_hint: "For each new friend: +{reward} to your internal balance and +{friend} to your friend's balance.",
+      friends_hint: "For each confirmed new friend, you get +{reward} app credit. Your friend gets {initial} in starting credit once and +{friend} after confirmation.",
+      friends_activation: "To activate, both of you open the dashboard in Telegram. One bonus per person; repeated IPs are checked. Rewards need review if you share an IP or another account used it in the last 24 hours.",
+      referral_status: "Invitation status", referral_pending: "Pending", referral_review: "In review", referral_credited: "Credited",
+      referral_warning_title: "Rewards in review",
+      referral_warning: "Several accounts use this IP. Rewards need review; sharing a connection is not proof of abuse. There is no automatic ban.",
+      referral_check_title: "Activation pending",
+      referral_check_hint: "Open the dashboard in Telegram. If verification is unavailable, contact support.",
       friends_link: "Your link", copy: "Copy", copied: "Link copied",
       share: "Share", friends_count: "Invited so far: {n}",
       friends_top: "Top inviters", friends_empty: "Nobody yet — be the first!",
@@ -821,6 +845,17 @@
       '</div><div class="stat-label">' + esc(label) + "</div></div>";
   }
 
+  function referralCount(value) {
+    var count = Number(value);
+    return isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  }
+
+  function referralWarning(referral) {
+    if (!referral || !referral.warning) return "";
+    return '<div class="card referral-note referral-warning" role="status"><div class="row-title">⚠️ ' +
+      esc(t("referral_warning_title")) + '</div><div>' + esc(t("referral_warning")) + "</div></div>";
+  }
+
   // ---------------------------------------------------------------- профиль / XP
   function xpOf(me) {
     if (!me) return 0;
@@ -953,6 +988,7 @@
       '<span>🏅 ' + esc(rankOf(lvl.level)) + "</span>" +
       "</div>" +
       "</div>" +
+      referralWarning(me.referral) +
       tiles +
       '<div class="card wallet-card">' + walletNotes(wallet) + "</div>" +
       challenge +
@@ -1133,6 +1169,9 @@
 
   function renderFriends(withBack) {
     var me = state.me;
+    var referral = me.referral || {};
+    var reward = referral.reward_cents == null ? me.invite_reward_cents : referral.reward_cents;
+    var initial = (me.wallet || {}).initial_cents;
     var top = state.top || [];
     var rows = top.length
       ? top.map(function (row, i) {
@@ -1146,8 +1185,11 @@
       (withBack ? subHeader(t("friends_title")) : "<h1>" + esc(t("friends_title")) + "</h1>") +
       '<div class="card">' +
       '<div class="muted">' + esc(t("friends_hint", {
-        reward: money(me.invite_reward_cents), friend: money(me.invited_reward_cents)
+        reward: money(reward == null ? 2500 : reward),
+        friend: money(me.invited_reward_cents == null ? 3 : me.invited_reward_cents),
+        initial: money(initial == null ? 5000 : initial)
       })) + "</div>" +
+      '<p class="muted">' + esc(t("friends_activation")) + "</p>" +
       '<div class="muted" style="margin:12px 0 6px">' + esc(t("friends_link")) + "</div>" +
       '<div class="link-box"><code>' + esc(me.invite_link || "—") + "</code></div>" +
       '<button class="btn" data-action="copy" style="margin-top:12px">📋 ' + esc(t("copy")) + "</button>" +
@@ -1155,6 +1197,16 @@
       '<div class="muted center" style="margin-top:10px">' +
       esc(t("friends_count", { n: me.invites })) + "</div>" +
       "</div>" +
+      "<h2>" + esc(t("referral_status")) + '</h2><div class="grid referral-stats">' +
+      statCard(referralCount(referral.pending), t("referral_pending")) +
+      statCard(referralCount(referral.review), t("referral_review")) +
+      statCard(referralCount(referral.credited == null ? me.invites : referral.credited), t("referral_credited")) +
+      "</div>" +
+      referralWarning(referral) +
+      (referral.check_required
+        ? '<div class="card referral-note" role="status"><div class="row-title">' +
+          esc(t("referral_check_title")) + '</div><div>' + esc(t("referral_check_hint")) + "</div></div>"
+        : "") +
       "<h2>" + esc(t("friends_top")) + "</h2>" +
       '<div class="card">' + rows + "</div>";
   }
@@ -2789,7 +2841,8 @@
         state.paywall = err.data;
         state.me = null;
       } else {
-        state.fatal = t("error_text");
+        state.fatal = t(err.data && err.data.error === "referral_verification"
+          ? "referral_check_hint" : "error_text");
       }
     });
   }

@@ -33,6 +33,7 @@ from aiogram.utils.web_app import check_webapp_signature
 from aiohttp import web
 
 import gamification
+import refguard
 import models as model_catalog
 import payments
 import reminders
@@ -110,7 +111,7 @@ def parse_init_data(token: str, raw: str) -> dict[str, Any] | None:
     `WebAppInitData.model_validate` не годится: Telegram шлёт `user`/`chat`/`receiver`
     JSON-строками, а pydantic ждёт словарь. Поэтому разбираем вручную.
     """
-    if not raw or not token:
+    if not raw or not token or len(raw) > 8192:
         return None
     try:
         if not check_webapp_signature(token, raw):
@@ -118,7 +119,13 @@ def parse_init_data(token: str, raw: str) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001 — мусор в initData не должен ронять сервер
         return None
 
-    data = dict(parse_qsl(raw, keep_blank_values=True))
+    try:
+        pairs = parse_qsl(raw, keep_blank_values=True, max_num_fields=40)
+    except ValueError:
+        return None
+    data = dict(pairs)
+    if len(pairs) != len(data):
+        return None
     for field in ("user", "chat", "receiver"):
         value = data.get(field)
         if not value:
@@ -129,14 +136,15 @@ def parse_init_data(token: str, raw: str) -> dict[str, Any] | None:
             data[field] = None
 
     user = data.get("user")
-    if not isinstance(user, dict) or not user.get("id"):
+    if not isinstance(user, dict) or type(user.get("id")) is not int or not 0 < user["id"] < 2**63:
         return None
 
     try:
         auth_date = int(data.get("auth_date") or 0)
     except (TypeError, ValueError):
-        auth_date = 0
-    if auth_date and time.time() - auth_date > AUTH_MAX_AGE:
+        return None
+    age = time.time() - auth_date
+    if auth_date <= 0 or age < -30 or age > AUTH_MAX_AGE:
         return None
     return data
 
@@ -165,6 +173,9 @@ async def _auth(
     data = parse_init_data(settings.bot_token, str(raw))
     if data is None:
         return None, web.json_response({"error": "unauthorized"}, status=401)
+    store: Store = request.app["miniapp_store"]
+    if await store.is_banned(data["user"]["id"]):
+        return None, web.json_response({"error": "banned"}, status=403)
     return data, None
 
 
@@ -264,6 +275,7 @@ async def api_me(request: web.Request) -> web.Response:
         return gate
 
     await store.ensure_user(user_id, user.get("username"), user.get("first_name"))
+    referral = await refguard.observe(request, user_id)
     runtime = await load_runtime(store, settings)
     lang = _lang_of(await store.get_lang(user_id), settings)
     style = style_catalog.normalize_style(await store.get_style(user_id))
@@ -292,6 +304,7 @@ async def api_me(request: web.Request) -> web.Response:
                 if not item.stars or await store.has_model_access(user_id, item.id)
             ],
             "wallet": wallet,
+            "referral": referral,
             "used_today": int(card.get("used_today", 0) or 0),
             "total_requests": int(card.get("total_requests", 0) or 0),
             "bonus_requests": await store.bonus_requests(user_id),
@@ -2339,6 +2352,7 @@ def setup(
         app["miniapp_no_cache_hook"] = True
         app.on_response_prepare.append(_no_cache)
 
+    app.router.add_post("/app/api/referral-network-check", refguard.probe)
     app.router.add_get("/app", index)
     app.router.add_get("/app/", index)
     if BASE_DIR.is_dir():

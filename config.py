@@ -265,8 +265,10 @@ class Settings:
     autopost_kind: str = "mix"
     bonus_base: int = 3
     bonus_max: int = 10
-    invite_reward: int = 5
+    invite_reward: int = 2500
     invited_reward: int = 3
+    # Заголовок IP, который доверенный прокси перезаписывает сам. Пусто — не доверять заголовкам.
+    referral_ip_header: str = ""
     terms_text: str = DEFAULT_TERMS
     support_text: str = DEFAULT_SUPPORT
     support_contact: str = ""
@@ -560,6 +562,10 @@ def load_settings() -> Settings:
         elif image_provider == "openrouter":
             image_key = _provider_key("openrouter")
 
+    referral_ip_header = os.getenv("REFERRAL_IP_HEADER", "").strip().lower()
+    if referral_ip_header != "cf-connecting-ip":
+        referral_ip_header = ""
+
     return Settings(
         bot_token=token,
         webhook_secret=webhook_secret,
@@ -622,8 +628,9 @@ def load_settings() -> Settings:
         ),
         bonus_base=_int_env("BONUS_BASE", 3, minimum=1, maximum=50),
         bonus_max=_int_env("BONUS_MAX", 10, minimum=1, maximum=100),
-        invite_reward=_int_env("INVITE_REWARD", 5, minimum=0, maximum=100),
+        invite_reward=_int_env("INVITE_REWARD", 2500, minimum=0, maximum=1_000_000),
         invited_reward=_int_env("INVITED_REWARD", 3, minimum=0, maximum=100),
+        referral_ip_header=referral_ip_header,
         terms_text=os.getenv("TERMS_TEXT", "").strip() or DEFAULT_TERMS,
         support_text=os.getenv("PAY_SUPPORT_TEXT", "").strip() or DEFAULT_SUPPORT,
         support_contact=os.getenv("PAY_SUPPORT_CONTACT", "").strip(),

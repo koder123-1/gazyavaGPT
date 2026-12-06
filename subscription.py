@@ -511,10 +511,7 @@ async def check_subscription(
     stored = await store.get_lang(user.id)
     lang = normalize_lang(stored) if stored else normalize_lang(settings.default_lang)
     await send_welcome(call.message, store, settings, lang, user=user)
-    if await process_pending(bot, store, settings, user):
-        await call.message.answer(
-            t(lang, "invite.welcome", amount=settings.invited_reward)
-        )
+    await process_pending(bot, store, settings, user)
     leak_id = await take_pending_leak(store, user.id)
     if leak_id and not await deliver_leak(bot, store, call.message.chat.id, leak_id):
         await call.message.answer(t(lang, "leaks.gone"))

@@ -38,6 +38,7 @@ from moderation import FloodMiddleware, PrivateOnlyMiddleware, SpamMiddleware
 from moderation import router as moderation_router
 from payments import router as payments_router
 import providerhealth
+import referral_admin
 from runtime import load_runtime
 from store import Store, create_store
 from subscription import SubscriptionMiddleware, probe_channel
@@ -367,6 +368,7 @@ def create_dispatcher(
     dispatcher["images"] = images or ImageClient(settings)
     # Гейт подписки — до всех: без подписки в личку не пускает.
     dispatcher.include_router(subscription_router)
+    dispatcher.include_router(referral_admin.router)
     # Админ-роутер первым: его фильтр по роли отсекает остальных.
     dispatcher.include_router(admin_router)
     dispatcher.include_router(channelkit.router)

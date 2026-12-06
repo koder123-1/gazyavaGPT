@@ -71,6 +71,14 @@ services:
         value: "50:3,150:8,300:14"
       - key: STAR_RATE
         value: "10"
+      # Суммы в центах; начисление после открытия кабинета обоими и проверки IP.
+      - key: INVITE_REWARD
+        value: "2500"
+      - key: INVITED_REWARD
+        value: "3"
+      # cf-connecting-ip: включать только после проверки перезаписи на входе.
+      - key: REFERRAL_IP_HEADER
+        value: ""
 
       # --- поддержка автора токеном GRAM: кошелёк автора ---
       - key: SUPPORT_WALLET

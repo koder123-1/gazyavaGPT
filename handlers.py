@@ -1349,14 +1349,10 @@ async def cmd_start(message: Message, store: Store, settings: Settings) -> None:
 
     stored = await store.get_lang(user.id)
     lang = normalize_lang(stored) if stored else normalize_lang(settings.default_lang)
-    referred = await _accept_referral(message, store, settings, lang)
+    await _accept_referral(message, store, settings, lang)
     # Меню показываем сразу, даже если язык ещё не выбран: иначе новый
     # пользователь видит только выбор языка и не находит кнопки.
     await send_welcome(message, store, settings, lang)
-    if referred:
-        await message.answer(
-            t(lang, "invite.welcome", amount=settings.invited_reward)
-        )
     if not stored:
         await message.answer(t(lang, "lang.pick"), reply_markup=language_kb(lang))
 
@@ -1681,18 +1677,23 @@ async def invite_view(
         count=count,
         reward=format_usd(settings.invite_reward * REQUEST_CREDIT_CENTS),
         friend=format_usd(settings.invited_reward * REQUEST_CREDIT_CENTS),
+        initial=format_usd(INITIAL_BALANCE_CENTS),
         balance=format_usd(balance),
     )
-    return text, InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=t(lang, "invite.share"), url=share)],
-            [
-                InlineKeyboardButton(
-                    text=t(lang, "menu.bonus"), callback_data="bonus:claim"
-                )
-            ],
-        ]
-    )
+    rows = [
+        [InlineKeyboardButton(text=t(lang, "invite.share"), url=share)],
+        [
+            InlineKeyboardButton(
+                text=t(lang, "menu.bonus"), callback_data="bonus:claim"
+            )
+        ],
+    ]
+    if settings.use_webhook:
+        rows.insert(0, [InlineKeyboardButton(
+            text=t(lang, "app.button"),
+            web_app=WebAppInfo(url=f"{settings.base_url.rstrip('/')}/app"),
+        )])
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @router.callback_query(F.data == "bonus:claim")
