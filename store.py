@@ -10,6 +10,8 @@ from typing import Protocol
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from config import Settings
+from billing import IMAGE_CREDIT_CENTS, REQUEST_CREDIT_CENTS, TEXT_COST_CENTS, validate_cents
+from wallet import MemoryWallet, PostgresWallet, migrate_wallets
 
 log = logging.getLogger("store")
 
@@ -64,12 +66,16 @@ class Store(Protocol):
     async def requests_total(self, user_id: int) -> int: ...
     async def images_total(self, user_id: int) -> int: ...
     async def claim_referral(
-        self, referrer_id: int, invited_id: int, window_seconds: int = 900
+        self, referrer_id: int, invited_id: int, window_seconds: int = 900,
+        *, reward_cents: int = 0, invited_cents: int = 0,
     ) -> bool: ...
     async def referral_count(self, user_id: int) -> int: ...
     async def referral_top(self, limit: int = 10) -> list[dict]: ...
 
     async def remaining(self, user_id: int, daily_limit: int) -> int: ...
+    async def wallet_balance(self, user_id: int) -> int: ...
+    async def wallet_snapshot(self, user_id: int) -> dict[str, int]: ...
+    async def add_balance(self, user_id: int, cents: int) -> int: ...
     async def consume(self, user_id: int, daily_limit: int = 0) -> int: ...
     async def try_consume(self, user_id: int, daily_limit: int = 0) -> str | None: ...
     async def refund_consume(self, user_id: int, kind: str = "free") -> None: ...
@@ -219,7 +225,7 @@ class Store(Protocol):
 
 
 # --------------------------------------------------------------------------- память
-class MemoryStore:
+class MemoryStore(MemoryWallet):
     """Данные живут в процессе. После рестарта всё пропадает — только для разработки."""
 
     def __init__(self) -> None:
@@ -256,6 +262,8 @@ class MemoryStore:
         self._leak_seq = 0
 
     async def start(self) -> None:
+        for user_id in self._users:
+            self._ensure_memory_wallet(user_id)
         log.warning("DATABASE_URL не задан -> данные хранятся в памяти (пропадут при рестарте)")
 
     async def close(self) -> None:
@@ -276,6 +284,7 @@ class MemoryStore:
         user.setdefault("created_at", datetime.now(UTC))
         self._seq += 1
         user.update({"username": username, "first_name": first_name, "seen": self._seq})
+        self._ensure_memory_wallet(user_id)
 
     async def get_lang(self, user_id: int) -> str | None:
         return self._users.get(user_id, {}).get("lang")
@@ -332,70 +341,38 @@ class MemoryStore:
         return True
 
     def _used_today(self, user_id: int) -> int:
-        day, count = self._usage.get(user_id, (date.today(), 0))
-        return count if day == date.today() else 0
+        today = datetime.now(UTC).date()
+        day, count = self._usage.get(user_id, (today, 0))
+        return count if day == today else 0
 
     async def remaining(self, user_id: int, daily_limit: int) -> int:
-        if daily_limit <= 0:
-            return 10**9
-        return max(0, daily_limit - self._used_today(user_id)) + await self.bonus_requests(user_id)
+        """Совместимость старого API; интерфейс использует wallet_balance."""
+        return (await self.wallet_balance(user_id)) // TEXT_COST_CENTS
 
     async def consume(self, user_id: int, daily_limit: int = 0) -> int:
-        count = self._used_today(user_id) + 1
-        self._usage[user_id] = (date.today(), count)
-        self._total_requests[user_id] += 1
-        self._daily[date.today()] += 1
-        # Дневной лимит израсходован — списываем купленный/выданный бонус.
-        if daily_limit > 0 and count > daily_limit:
-            user = self._users.get(user_id)
-            if user is not None:
-                user["bonus_requests"] = max(0, user.get("bonus_requests", 0) - 1)
-        return count
+        if await self.try_consume(user_id, daily_limit) is None:
+            raise ValueError("Недостаточно средств")
+        return self._used_today(user_id)
 
     async def bonus_requests(self, user_id: int) -> int:
-        return int(self._users.get(user_id, {}).get("bonus_requests", 0))
+        return (await self.wallet_balance(user_id)) // REQUEST_CREDIT_CENTS
 
     async def try_consume(self, user_id: int, daily_limit: int = 0) -> str | None:
-        """Атомарно занимает запрос: 'free', 'bonus' или None (лимит исчерпан)."""
-        used = self._used_today(user_id)
-        if daily_limit <= 0 or used < daily_limit:
-            kind = "free"
-        else:
-            user = self._users.get(user_id)
-            if user is None or int(user.get("bonus_requests", 0)) <= 0:
-                return None
-            user["bonus_requests"] = int(user.get("bonus_requests", 0)) - 1
-            kind = "bonus"
-        self._usage[user_id] = (date.today(), used + 1)
-        self._total_requests[user_id] += 1
-        self._daily[date.today()] += 1
-        return kind
+        return await self.reserve_credits(user_id, "text")
 
     async def refund_consume(self, user_id: int, kind: str = "free") -> None:
-        used = self._used_today(user_id)
-        if used > 0:
-            self._usage[user_id] = (date.today(), used - 1)
-            self._total_requests[user_id] = max(0, self._total_requests[user_id] - 1)
-            self._daily[date.today()] = max(0, self._daily[date.today()] - 1)
-        if kind == "bonus":
-            user = self._users.get(user_id)
-            if user is not None:
-                user["bonus_requests"] = int(user.get("bonus_requests", 0)) + 1
+        await self.refund_credits(user_id, kind)
 
     async def add_bonus(self, user_id: int, count: int) -> int:
-        user = self._users.setdefault(
-            user_id,
-            {"username": None, "first_name": None, "banned": False, "seen": 0, "bonus_requests": 0},
-        )
-        user["bonus_requests"] = max(0, int(user.get("bonus_requests", 0)) + count)
-        return int(user["bonus_requests"])
+        validate_cents(count)
+        return await self.add_balance(user_id, count * REQUEST_CREDIT_CENTS)
 
     async def add_bonus_all(self, count: int) -> int:
         total = 0
-        for info in self._users.values():
+        for user_id, info in self._users.items():
             if info.get("banned"):
                 continue
-            info["bonus_requests"] = max(0, int(info.get("bonus_requests", 0)) + count)
+            await self.add_balance(user_id, count * REQUEST_CREDIT_CENTS)
             total += 1
         return total
 
@@ -417,7 +394,8 @@ class MemoryStore:
                 "created_at": datetime.now(UTC),
             },
         )
-        today = date.today()
+        wallet = self._ensure_memory_wallet(user_id)
+        today = datetime.now(UTC).date()
         last = user.get("bonus_day")
         streak = int(user.get("bonus_streak", 0))
         if last == today:
@@ -425,25 +403,25 @@ class MemoryStore:
                 "claimed": False,
                 "amount": 0,
                 "streak": max(1, streak),
-                "total": int(user.get("bonus_requests", 0)),
+                "total": wallet["balance"] - wallet["debt"],
             }
         streak = streak + 1 if last == today - timedelta(days=1) else 1
-        amount = min(max(1, int(maximum)), int(base) + streak - 1)
+        amount = min(max(1, int(maximum)), max(1, int(base)) + streak - 1)
         user["bonus_streak"] = streak
         user["bonus_day"] = today
-        user["bonus_requests"] = max(0, int(user.get("bonus_requests", 0)) + amount)
+        self._credit_memory_wallet(wallet, amount * REQUEST_CREDIT_CENTS)
         return {
             "claimed": True,
             "amount": amount,
             "streak": streak,
-            "total": int(user["bonus_requests"]),
+            "total": wallet["balance"] - wallet["debt"],
         }
 
     async def bonus_streak(self, user_id: int) -> int:
         return int(self._users.get(user_id, {}).get("bonus_streak", 0))
 
     async def bonus_claimed_today(self, user_id: int) -> bool:
-        return self._users.get(user_id, {}).get("bonus_day") == date.today()
+        return self._users.get(user_id, {}).get("bonus_day") == datetime.now(UTC).date()
 
     # ---------------------------------------------------------- геймификация
     async def add_xp(self, user_id: int, amount: int, season: str) -> dict:
@@ -533,7 +511,8 @@ class MemoryStore:
         return int(self._image_totals.get(user_id, 0))
 
     async def claim_referral(
-        self, referrer_id: int, invited_id: int, window_seconds: int = 900
+        self, referrer_id: int, invited_id: int, window_seconds: int = 900,
+        *, reward_cents: int = 0, invited_cents: int = 0,
     ) -> bool:
         """Привязывает приглашённого к пригласившему, если аккаунт совсем новый."""
         if referrer_id == invited_id or referrer_id <= 0 or invited_id <= 0:
@@ -553,6 +532,15 @@ class MemoryStore:
             return False
         if self._total_requests.get(invited_id, 0) > 0:
             return False
+        for cents in (reward_cents, invited_cents):
+            validate_cents(cents)
+            if cents < 0:
+                raise ValueError("Награда не может быть отрицательной")
+        # Без await между записью приглашения и двумя начислениями.
+        ref_wallet = self._ensure_memory_wallet(referrer_id)
+        inv_wallet = self._ensure_memory_wallet(invited_id)
+        self._credit_memory_wallet(ref_wallet, reward_cents)
+        self._credit_memory_wallet(inv_wallet, invited_cents)
         self._referrals[invited_id] = {
             "referrer_id": referrer_id,
             "invited_id": invited_id,
@@ -583,45 +571,27 @@ class MemoryStore:
         return result
 
     async def image_credits(self, user_id: int) -> int:
-        return int(self._image_credits.get(user_id, 0))
+        return (await self.wallet_balance(user_id)) // IMAGE_CREDIT_CENTS
 
     async def add_image_credits(self, user_id: int, count: int) -> int:
-        value = max(0, self._image_credits.get(user_id, 0) + count)
-        self._image_credits[user_id] = value
-        return value
+        validate_cents(count)
+        return await self.add_balance(user_id, count * IMAGE_CREDIT_CENTS)
 
     async def image_used_today(self, user_id: int) -> int:
-        day, count = self._image_usage.get(user_id, (date.today(), 0))
-        return count if day == date.today() else 0
+        today = datetime.now(UTC).date()
+        day, count = self._image_usage.get(user_id, (today, 0))
+        return count if day == today else 0
 
     async def consume_image(self, user_id: int) -> int:
-        used = await self.image_used_today(user_id)
-        used += 1
-        self._image_usage[user_id] = (date.today(), used)
-        self._image_totals[user_id] += 1
-        return used
+        if await self.spend_image(user_id) is None:
+            raise ValueError("Недостаточно средств")
+        return await self.image_used_today(user_id)
 
     async def spend_image(self, user_id: int, daily_limit: int = 0) -> str | None:
-        """Атомарно занимает генерацию: 'free', 'credit' или None."""
-        used = await self.image_used_today(user_id)
-        if daily_limit <= 0 or used < daily_limit:
-            self._image_usage[user_id] = (date.today(), used + 1)
-            self._image_totals[user_id] += 1
-            return "free"
-        credits = int(self._image_credits.get(user_id, 0))
-        if credits > 0:
-            self._image_credits[user_id] = credits - 1
-            self._image_totals[user_id] += 1
-            return "credit"
-        return None
+        return await self.reserve_credits(user_id, "image")
 
     async def refund_image(self, user_id: int, kind: str = "free") -> None:
-        if kind == "credit":
-            self._image_credits[user_id] = int(self._image_credits.get(user_id, 0)) + 1
-            return
-        used = await self.image_used_today(user_id)
-        if used > 0:
-            self._image_usage[user_id] = (date.today(), used - 1)
+        await self.refund_credits(user_id, kind)
 
     async def record_payment(
         self,
@@ -634,11 +604,17 @@ class MemoryStore:
     ) -> bool:
         if charge_id in self._payments:
             return False
+        validate_cents(requests * REQUEST_CREDIT_CENTS)
+        if requests < 0:
+            raise ValueError("Платёж не может начислять отрицательную сумму")
+        if kind == "requests":
+            await self.add_bonus(user_id, requests)
         self._payment_seq += 1
         self._payments[charge_id] = {
             "id": self._payment_seq,
             "user_id": user_id,
             "requests": requests,
+            "credit_cents": requests * REQUEST_CREDIT_CENTS if kind == "requests" else 0,
             "stars": stars,
             "charge_id": charge_id,
             "kind": kind,
@@ -646,8 +622,6 @@ class MemoryStore:
             "created_at": datetime.now(UTC),
             "refunded_at": None,
         }
-        if kind == "requests":
-            await self.add_bonus(user_id, requests)
         return True
 
     async def get_payment(self, payment_id: int) -> dict | None:
@@ -661,8 +635,12 @@ class MemoryStore:
             if payment["id"] == payment_id:
                 if payment.get("refunded_at") is not None:
                     return None
+                if payment.get("kind", "requests") == "requests":
+                    balance = await self.reverse_balance(payment["user_id"], int(payment.get("credit_cents", payment["requests"] * REQUEST_CREDIT_CENTS)))
+                else:
+                    balance = await self.wallet_balance(payment["user_id"])
                 payment["refunded_at"] = datetime.now(UTC)
-                return dict(payment)
+                return dict(payment, balance_cents=balance)
         return None
 
     # ------------------------------------------------------------------ подписка
@@ -779,6 +757,7 @@ class MemoryStore:
             "subscription_until": self._users.get(user_id, {}).get("subscription_until"),
             "total_requests": self._total_requests.get(user_id, 0),
             "history_len": len(self._history.get(user_id, [])),
+            "balance_cents": await self.wallet_balance(user_id),
         }
 
     async def top_users(self, limit: int) -> list[dict]:
@@ -1310,7 +1289,7 @@ def normalize_db_url(url: str) -> tuple[str, bool]:
     return dsn, use_ssl
 
 
-class PostgresStore:
+class PostgresStore(PostgresWallet):
     def __init__(self, database_url: str) -> None:
         self._dsn, self._ssl = normalize_db_url(database_url)
         try:
@@ -1347,6 +1326,7 @@ class PostgresStore:
         self._pool = await asyncpg.create_pool(self._dsn, **kwargs)
         async with self._pool.acquire() as conn:
             await conn.execute(SCHEMA)
+            await migrate_wallets(conn)
         log.info("Postgres подключён, схема проверена")
 
     async def close(self) -> None:
@@ -1380,6 +1360,8 @@ class PostgresStore:
             username,
             first_name,
         )
+        # _ensure_wallet использует ON CONFLICT: /start не переиздаёт $50.
+        await self.wallet_balance(user_id)
 
     async def get_lang(self, user_id: int) -> str | None:
         assert self._pool is not None
@@ -1472,137 +1454,35 @@ class PostgresStore:
         return row is not None
 
     async def remaining(self, user_id: int, daily_limit: int) -> int:
-        assert self._pool is not None
-        if daily_limit <= 0:
-            return 10**9
-        row = await self._pool.fetchrow(
-            """
-            SELECT coalesce((SELECT count FROM usage WHERE user_id = $1 AND day = CURRENT_DATE), 0) AS used,
-                   coalesce((SELECT bonus_requests FROM users WHERE user_id = $1), 0) AS bonus
-            """,
-            user_id,
-        )
-        used = int(row["used"] or 0)
-        bonus = int(row["bonus"] or 0)
-        return max(0, daily_limit - used) + bonus
+        return (await self.wallet_balance(user_id)) // TEXT_COST_CENTS
 
     async def consume(self, user_id: int, daily_limit: int = 0) -> int:
-        assert self._pool is not None
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                count = int(
-                    await conn.fetchval(
-                        """
-                        INSERT INTO usage (user_id, day, count) VALUES ($1, CURRENT_DATE, 1)
-                        ON CONFLICT (user_id, day) DO UPDATE SET count = usage.count + 1
-                        RETURNING count
-                        """,
-                        user_id,
-                    )
-                )
-                # Дневной лимит израсходован — списываем купленный/выданный бонус.
-                if daily_limit > 0 and count > daily_limit:
-                    await conn.execute(
-                        "UPDATE users SET bonus_requests = GREATEST(0, bonus_requests - 1) WHERE user_id = $1",
-                        user_id,
-                    )
-                return count
+        if await self.try_consume(user_id, daily_limit) is None:
+            raise ValueError("Недостаточно средств")
+        return int(await self._pool.fetchval("SELECT count FROM usage WHERE user_id = $1 AND day = CURRENT_DATE", user_id) or 0)
 
     async def try_consume(self, user_id: int, daily_limit: int = 0) -> str | None:
-        """Атомарно резервирует запрос: 'free', 'bonus' или None (лимит исчерпан)."""
-        assert self._pool is not None
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                if daily_limit <= 0:
-                    await conn.execute(
-                        """
-                        INSERT INTO usage (user_id, day, count) VALUES ($1, CURRENT_DATE, 1)
-                        ON CONFLICT (user_id, day) DO UPDATE SET count = usage.count + 1
-                        """,
-                        user_id,
-                    )
-                    return "free"
-                count = await conn.fetchval(
-                    """
-                    INSERT INTO usage (user_id, day, count) VALUES ($1, CURRENT_DATE, 1)
-                    ON CONFLICT (user_id, day) DO UPDATE SET count = usage.count + 1
-                    WHERE usage.count < $2
-                    RETURNING count
-                    """,
-                    user_id,
-                    daily_limit,
-                )
-                if count is not None:
-                    return "free"
-                # Свободных мест нет — списываем купленный/выданный бонус.
-                bonus = await conn.fetchval(
-                    """
-                    UPDATE users SET bonus_requests = bonus_requests - 1
-                    WHERE user_id = $1 AND bonus_requests > 0
-                    RETURNING bonus_requests
-                    """,
-                    user_id,
-                )
-                if bonus is None:
-                    return None
-                await conn.execute(
-                    """
-                    INSERT INTO usage (user_id, day, count) VALUES ($1, CURRENT_DATE, 1)
-                    ON CONFLICT (user_id, day) DO UPDATE SET count = usage.count + 1
-                    """,
-                    user_id,
-                )
-                return "bonus"
+        return await self.reserve_credits(user_id, "text")
 
     async def refund_consume(self, user_id: int, kind: str = "free") -> None:
-        """Возвращает зарезервированный запрос, если ответ не удался."""
-        assert self._pool is not None
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                await conn.execute(
-                    """
-                    UPDATE usage SET count = GREATEST(0, count - 1)
-                    WHERE user_id = $1 AND day = CURRENT_DATE
-                    """,
-                    user_id,
-                )
-                if kind == "bonus":
-                    await conn.execute(
-                        "UPDATE users SET bonus_requests = bonus_requests + 1 WHERE user_id = $1",
-                        user_id,
-                    )
+        await self.refund_credits(user_id, kind)
 
     async def bonus_requests(self, user_id: int) -> int:
-        assert self._pool is not None
-        value = await self._pool.fetchval(
-            "SELECT bonus_requests FROM users WHERE user_id = $1", user_id
-        )
-        return int(value or 0)
+        return (await self.wallet_balance(user_id)) // REQUEST_CREDIT_CENTS
 
     async def add_bonus(self, user_id: int, count: int) -> int:
-        assert self._pool is not None
-        value = await self._pool.fetchval(
-            """
-            INSERT INTO users (user_id, bonus_requests) VALUES ($1, GREATEST(0, $2))
-            ON CONFLICT (user_id) DO UPDATE
-               SET bonus_requests = GREATEST(0, users.bonus_requests + $2)
-            RETURNING bonus_requests
-            """,
-            user_id,
-            count,
-        )
-        return int(value or 0)
+        validate_cents(count)
+        return await self.add_balance(user_id, count * REQUEST_CREDIT_CENTS)
 
     async def add_bonus_all(self, count: int) -> int:
         assert self._pool is not None
-        status = await self._pool.execute(
-            "UPDATE users SET bonus_requests = GREATEST(0, bonus_requests + $1) WHERE NOT banned",
-            count,
-        )
-        try:
-            return int(str(status).rsplit(" ", 1)[-1])
-        except (TypeError, ValueError):
-            return 0
+        validate_cents(count * REQUEST_CREDIT_CENTS)
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                rows = await conn.fetch("SELECT user_id FROM users WHERE NOT banned ORDER BY user_id")
+                for row in rows:
+                    await self._add_balance(conn, row["user_id"], count * REQUEST_CREDIT_CENTS)
+                return len(rows)
 
     async def user_exists(self, user_id: int) -> bool:
         assert self._pool is not None
@@ -1615,58 +1495,22 @@ class PostgresStore:
     async def daily_bonus(
         self, user_id: int, base: int = 3, maximum: int = 10
     ) -> dict[str, int | bool]:
-        """Бонус раз в сутки; серия растёт, пока заходят каждый день."""
+        """Маркер дня, серия и деньги сохраняются в одной транзакции."""
         assert self._pool is not None
-        await self._pool.execute(
-            "INSERT INTO users (user_id) VALUES ($1) ON CONFLICT DO NOTHING", user_id
-        )
-        row = await self._pool.fetchrow(
-            """
-            WITH before AS (
-                SELECT bonus_streak, bonus_day, bonus_requests
-                FROM users WHERE user_id = $1
-            ), upd AS (
-                UPDATE users u SET
-                    bonus_streak = CASE
-                        WHEN b.bonus_day = CURRENT_DATE THEN GREATEST(1, b.bonus_streak)
-                        WHEN b.bonus_day = CURRENT_DATE - 1 THEN b.bonus_streak + 1
-                        ELSE 1 END,
-                    bonus_day = CURRENT_DATE,
-                    bonus_requests = CASE
-                        WHEN b.bonus_day = CURRENT_DATE THEN b.bonus_requests
-                        ELSE b.bonus_requests + LEAST(
-                            $3::int,
-                            $2::int + (CASE
-                                WHEN b.bonus_day = CURRENT_DATE - 1 THEN b.bonus_streak
-                                ELSE 0 END)
-                        ) END
-                FROM before b
-                WHERE u.user_id = $1
-                RETURNING u.bonus_streak, u.bonus_requests,
-                          (b.bonus_day IS DISTINCT FROM CURRENT_DATE) AS claimed,
-                          CASE
-                              WHEN b.bonus_day = CURRENT_DATE THEN 0
-                              ELSE LEAST(
-                                  $3::int,
-                                  $2::int + (CASE
-                                      WHEN b.bonus_day = CURRENT_DATE - 1 THEN b.bonus_streak
-                                      ELSE 0 END)
-                              ) END AS amount
-            )
-            SELECT * FROM upd
-            """,
-            user_id,
-            max(1, int(base)),
-            max(1, int(maximum)),
-        )
-        if row is None:
-            return {"claimed": False, "amount": 0, "streak": 1, "total": 0}
-        return {
-            "claimed": bool(row["claimed"]),
-            "amount": int(row["amount"] or 0),
-            "streak": int(row["bonus_streak"] or 1),
-            "total": int(row["bonus_requests"] or 0),
-        }
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                await self._ensure_wallet(conn, user_id)
+                row = await conn.fetchrow("SELECT bonus_day, bonus_streak FROM users WHERE user_id = $1 FOR NO KEY UPDATE", user_id)
+                today = datetime.now(UTC).date()
+                streak = int(row["bonus_streak"] or 0)
+                if row["bonus_day"] == today:
+                    balance = await conn.fetchval("SELECT balance_cents - debt_cents FROM credit_wallets WHERE user_id = $1", user_id)
+                    return {"claimed": False, "amount": 0, "streak": max(1, streak), "total": int(balance)}
+                streak = streak + 1 if row["bonus_day"] == today - timedelta(days=1) else 1
+                amount = min(max(1, int(maximum)), max(1, int(base)) + streak - 1)
+                balance = await self._add_balance(conn, user_id, amount * REQUEST_CREDIT_CENTS)
+                await conn.execute("UPDATE users SET bonus_day = $2, bonus_streak = $3 WHERE user_id = $1", user_id, today, streak)
+                return {"claimed": True, "amount": amount, "streak": streak, "total": balance}
 
     async def bonus_streak(self, user_id: int) -> int:
         assert self._pool is not None
@@ -1836,36 +1680,47 @@ class PostgresStore:
         return int(value or 0)
 
     async def claim_referral(
-        self, referrer_id: int, invited_id: int, window_seconds: int = 900
+        self, referrer_id: int, invited_id: int, window_seconds: int = 900,
+        *, reward_cents: int = 0, invited_cents: int = 0,
     ) -> bool:
         """Привязывает приглашённого к пригласившему, если аккаунт совсем новый."""
         assert self._pool is not None
         if referrer_id == invited_id or referrer_id <= 0 or invited_id <= 0:
             return False
-        value = await self._pool.fetchval(
-            """
-            INSERT INTO referrals (referrer_id, invited_id)
-            SELECT $1::bigint, $2::bigint
-            WHERE EXISTS (
-                    SELECT 1 FROM users WHERE user_id = $1 AND NOT banned
-                  )
-              AND EXISTS (
-                    SELECT 1 FROM users
-                    WHERE user_id = $2
-                      AND created_at > now() - make_interval(secs => $3::int)
-                  )
-              AND NOT EXISTS (SELECT 1 FROM referrals WHERE invited_id = $2)
-              AND NOT EXISTS (
-                    SELECT 1 FROM usage WHERE user_id = $2 AND count > 0
-                  )
-            ON CONFLICT (invited_id) DO NOTHING
-            RETURNING invited_id
-            """,
-            referrer_id,
-            invited_id,
-            max(1, int(window_seconds)),
-        )
-        return value is not None
+        for cents in (reward_cents, invited_cents):
+            validate_cents(cents)
+            if cents < 0:
+                raise ValueError("Награда не может быть отрицательной")
+        async with self._pool.acquire() as conn, conn.transaction():
+            value = await conn.fetchval(
+                """
+                INSERT INTO referrals (referrer_id, invited_id)
+                SELECT $1::bigint, $2::bigint
+                WHERE EXISTS (
+                        SELECT 1 FROM users WHERE user_id = $1 AND NOT banned
+                      )
+                  AND EXISTS (
+                        SELECT 1 FROM users
+                        WHERE user_id = $2
+                          AND created_at > now() - make_interval(secs => $3::int)
+                      )
+                  AND NOT EXISTS (SELECT 1 FROM referrals WHERE invited_id = $2)
+                  AND NOT EXISTS (
+                        SELECT 1 FROM usage WHERE user_id = $2 AND count > 0
+                      )
+                ON CONFLICT (invited_id) DO NOTHING
+                RETURNING invited_id
+                """,
+                referrer_id,
+                invited_id,
+                max(1, int(window_seconds)),
+            )
+            if value is None:
+                return False
+            # Одинаковый порядок блокировок для встречных приглашений.
+            for uid, amount in sorted(((referrer_id, reward_cents), (invited_id, invited_cents))):
+                await self._add_balance(conn, uid, amount)
+            return True
 
     async def referral_count(self, user_id: int) -> int:
         assert self._pool is not None
@@ -1899,25 +1754,11 @@ class PostgresStore:
         ]
 
     async def image_credits(self, user_id: int) -> int:
-        assert self._pool is not None
-        value = await self._pool.fetchval(
-            "SELECT image_credits FROM users WHERE user_id = $1", user_id
-        )
-        return int(value or 0)
+        return (await self.wallet_balance(user_id)) // IMAGE_CREDIT_CENTS
 
     async def add_image_credits(self, user_id: int, count: int) -> int:
-        assert self._pool is not None
-        value = await self._pool.fetchval(
-            """
-            INSERT INTO users (user_id, image_credits) VALUES ($1, GREATEST(0, $2))
-            ON CONFLICT (user_id) DO UPDATE
-               SET image_credits = GREATEST(0, users.image_credits + $2)
-            RETURNING image_credits
-            """,
-            user_id,
-            count,
-        )
-        return int(value or 0)
+        validate_cents(count)
+        return await self.add_balance(user_id, count * IMAGE_CREDIT_CENTS)
 
     async def image_used_today(self, user_id: int) -> int:
         assert self._pool is not None
@@ -1928,61 +1769,15 @@ class PostgresStore:
         return int(value or 0)
 
     async def consume_image(self, user_id: int) -> int:
-        assert self._pool is not None
-        value = await self._pool.fetchval(
-            """
-            INSERT INTO image_usage (user_id, day, count) VALUES ($1, CURRENT_DATE, 1)
-            ON CONFLICT (user_id, day) DO UPDATE SET count = image_usage.count + 1
-            RETURNING count
-            """,
-            user_id,
-        )
-        return int(value or 0)
+        if await self.spend_image(user_id) is None:
+            raise ValueError("Недостаточно средств")
+        return await self.image_used_today(user_id)
 
     async def spend_image(self, user_id: int, daily_limit: int = 0) -> str | None:
-        """Атомарно резервирует генерацию: 'free', 'credit' или None."""
-        assert self._pool is not None
-        async with self._pool.acquire() as conn:
-            async with conn.transaction():
-                if daily_limit > 0:
-                    count = await conn.fetchval(
-                        """
-                        INSERT INTO image_usage (user_id, day, count)
-                        VALUES ($1, CURRENT_DATE, 1)
-                        ON CONFLICT (user_id, day) DO UPDATE SET count = image_usage.count + 1
-                        WHERE image_usage.count < $2
-                        RETURNING count
-                        """,
-                        user_id,
-                        daily_limit,
-                    )
-                    if count is not None:
-                        return "free"
-                credits = await conn.fetchval(
-                    """
-                    UPDATE users SET image_credits = image_credits - 1
-                    WHERE user_id = $1 AND image_credits > 0
-                    RETURNING image_credits
-                    """,
-                    user_id,
-                )
-                return "credit" if credits is not None else None
+        return await self.reserve_credits(user_id, "image")
 
     async def refund_image(self, user_id: int, kind: str = "free") -> None:
-        assert self._pool is not None
-        if kind == "credit":
-            await self._pool.execute(
-                "UPDATE users SET image_credits = image_credits + 1 WHERE user_id = $1",
-                user_id,
-            )
-            return
-        await self._pool.execute(
-            """
-            UPDATE image_usage SET count = GREATEST(0, count - 1)
-            WHERE user_id = $1 AND day = CURRENT_DATE
-            """,
-            user_id,
-        )
+        await self.refund_credits(user_id, kind)
 
     async def record_payment(
         self,
@@ -1994,12 +1789,16 @@ class PostgresStore:
         model: str | None = None,
     ) -> bool:
         assert self._pool is not None
+        validate_cents(requests * REQUEST_CREDIT_CENTS)
+        if requests < 0:
+            raise ValueError("Платёж не может начислять отрицательную сумму")
         async with self._pool.acquire() as conn:
             async with conn.transaction():
+                await self._ensure_wallet(conn, user_id)
                 payment_id = await conn.fetchval(
                     """
-                    INSERT INTO payments (user_id, requests, stars, charge_id, kind, model)
-                    VALUES ($1, $2, $3, $4, $5, $6)
+                    INSERT INTO payments (user_id, requests, stars, charge_id, kind, model, credit_cents)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)
                     ON CONFLICT (charge_id) DO NOTHING
                     RETURNING id
                     """,
@@ -2009,16 +1808,13 @@ class PostgresStore:
                     charge_id,
                     kind,
                     model,
+                    requests * REQUEST_CREDIT_CENTS if kind == "requests" else 0,
                 )
                 if payment_id is None:
                     # Telegram может повторить апдейт — второй раз не начисляем.
                     return False
                 if kind == "requests" and requests:
-                    await conn.execute(
-                        "UPDATE users SET bonus_requests = bonus_requests + $2 WHERE user_id = $1",
-                        user_id,
-                        requests,
-                    )
+                    await self._add_balance(conn, user_id, requests * REQUEST_CREDIT_CENTS)
                 return True
 
     # ------------------------------------------------------------------ подписка
@@ -2090,7 +1886,7 @@ class PostgresStore:
         assert self._pool is not None
         row = await self._pool.fetchrow(
             """
-            SELECT id, user_id, requests, stars, charge_id, kind, model, created_at, refunded_at
+            SELECT id, user_id, requests, stars, charge_id, kind, model, credit_cents, created_at, refunded_at
             FROM payments WHERE id = $1
             """,
             payment_id,
@@ -2099,21 +1895,26 @@ class PostgresStore:
 
     async def mark_payment_refunded(self, payment_id: int) -> dict | None:
         assert self._pool is not None
-        row = await self._pool.fetchrow(
-            """
-            UPDATE payments SET refunded_at = now()
-            WHERE id = $1 AND refunded_at IS NULL
-            RETURNING id, user_id, requests, stars, charge_id, kind, model, created_at, refunded_at
-            """,
-            payment_id,
-        )
-        return dict(row) if row else None
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    """
+                    UPDATE payments SET refunded_at = now()
+                    WHERE id = $1 AND refunded_at IS NULL
+                    RETURNING id, user_id, requests, stars, charge_id, kind, model, credit_cents, created_at, refunded_at
+                    """, payment_id,
+                )
+                if row is None:
+                    return None
+                amount = int(row["credit_cents"] or 0) if row["kind"] == "requests" else 0
+                balance = await self._reverse_balance(conn, row["user_id"], amount)
+                return dict(row, balance_cents=balance)
 
     async def recent_payments(self, limit: int) -> list[dict]:
         assert self._pool is not None
         rows = await self._pool.fetch(
             """
-            SELECT p.id, p.user_id, p.requests, p.stars, p.charge_id, p.kind, p.model, p.created_at,
+            SELECT p.id, p.user_id, p.requests, p.stars, p.charge_id, p.kind, p.model, p.credit_cents, p.created_at,
                    p.refunded_at, u.username
             FROM payments p
             LEFT JOIN users u ON u.user_id = p.user_id
@@ -2201,7 +2002,9 @@ class PostgresStore:
             """,
             user_id,
         )
-        return dict(row) if row else None
+        if row is None:
+            return None
+        return dict(row, balance_cents=await self.wallet_balance(user_id))
 
     async def top_users(self, limit: int) -> list[dict]:
         assert self._pool is not None
@@ -2860,32 +2663,8 @@ class PostgresStore:
                 await conn.execute(
                     "UPDATE promo_codes SET uses = uses + 1 WHERE code = $1", key
                 )
-                if row["requests"]:
-                    await conn.execute(
-                        """
-                        INSERT INTO users (user_id, bonus_requests)
-                        VALUES ($1, GREATEST(0, $2))
-                        ON CONFLICT (user_id) DO UPDATE
-                           SET bonus_requests = GREATEST(
-                               0, users.bonus_requests + $2
-                           )
-                        """,
-                        user_id,
-                        int(row["requests"]),
-                    )
-                if row["image_credits"]:
-                    await conn.execute(
-                        """
-                        INSERT INTO users (user_id, image_credits)
-                        VALUES ($1, GREATEST(0, $2))
-                        ON CONFLICT (user_id) DO UPDATE
-                           SET image_credits = GREATEST(
-                               0, users.image_credits + $2
-                           )
-                        """,
-                        user_id,
-                        int(row["image_credits"]),
-                    )
+                await self._add_balance(conn, user_id, int(row["requests"]) * REQUEST_CREDIT_CENTS
+                                        + int(row["image_credits"]) * IMAGE_CREDIT_CENTS)
                 promo = dict(row)
                 promo["uses"] = int(row["uses"]) + 1
                 return {"status": "ok", "promo": promo}
@@ -3081,6 +2860,9 @@ CREATE INDEX IF NOT EXISTS payments_user_id_id_idx ON payments (user_id, id DESC
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'requests';
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS model TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS credit_cents BIGINT;
+UPDATE payments SET credit_cents = CASE WHEN kind = 'requests' THEN requests::bigint ELSE 0 END
+WHERE credit_cents IS NULL;
 
 CREATE TABLE IF NOT EXISTS model_access (
     user_id    BIGINT NOT NULL,

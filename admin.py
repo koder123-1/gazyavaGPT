@@ -35,6 +35,15 @@ from config import (
     parse_packages,
 )
 from ai import AIClient, AIError
+from billing import (
+    IMAGE_COST_CENTS,
+    IMAGE_CREDIT_CENTS,
+    INITIAL_BALANCE_CENTS,
+    REQUEST_CREDIT_CENTS,
+    TEXT_COST_CENTS,
+    format_usd,
+    parse_usd,
+)
 import providerhealth
 import models as model_catalog
 from roles import (
@@ -130,7 +139,7 @@ async def render_main(
         f"💬 Сегодня: <b>{stats['requests_today']}</b> запросов от {stats['active_today']} чел.\n"
         f"🎫 Открытых тикетов: <b>{tickets['open']}</b>\n"
         f"🧠 Модель: <code>{escape(rt.model)}</code>\n"
-        f"📏 Лимит: {rt.daily_limit if rt.daily_limit > 0 else 'безлимит'}"
+        f"💵 Ответ: {format_usd(TEXT_COST_CENTS)} · картинка: {format_usd(IMAGE_COST_CENTS)}"
     )
     return text, main_kb(role)
 
@@ -152,10 +161,11 @@ async def render_stats(store: Store, settings: Settings) -> tuple[str, InlineKey
         f"🎫 Тикеты: открыто {tickets['open']} · закрыто {tickets['closed']}",
         "",
         f"👍/👎 Оценки ответов: {feedback['up']} / {feedback['down']} (оценено {feedback['total']})",
-        f"⭐ Продажи: {pay['count']} платежей · {pay['stars']} ⭐ · {pay['requests']} запросов",
+        f"⭐ Продажи: {pay['count']} платежей · {pay['stars']} ⭐ · "
+        f"{format_usd(pay['requests'] * REQUEST_CREDIT_CENTS)} внутренних кредитов",
         "",
         f"🧠 Модель: <code>{escape(rt.model)}</code>",
-        f"📏 Лимит в день: {rt.daily_limit if rt.daily_limit > 0 else 'безлимит'}",
+        f"💵 Ответ: {format_usd(TEXT_COST_CENTS)} · картинка: {format_usd(IMAGE_COST_CENTS)}",
         f"🧾 Контекст: {rt.max_context} сообщений",
     ]
     if top:
@@ -184,7 +194,7 @@ async def render_payments(store: Store) -> tuple[str, InlineKeyboardMarkup]:
         "⭐ <b>Платежи</b>\n",
         f"Всего покупок: <b>{stats['count']}</b>",
         f"Получено звёзд: <b>{stats['stars']}</b>",
-        f"Продано запросов: <b>{stats['requests']}</b>",
+        f"Продано внутренних кредитов: <b>{format_usd(stats['requests'] * REQUEST_CREDIT_CENTS)}</b>",
     ]
     if stats.get("subs"):
         lines.append(f"💎 Куплено подписок: <b>{stats['subs']}</b>")
@@ -204,7 +214,7 @@ async def render_payments(store: Store) -> tuple[str, InlineKeyboardMarkup]:
             elif row.get("kind") == "model":
                 what = f"🧠 {escape(model_catalog.title(row.get('model')))} за {row['stars']} ⭐"
             else:
-                what = f"+{row['requests']} за {row['stars']} ⭐"
+                what = f"+{format_usd(row.get('credit_cents', row['requests'] * REQUEST_CREDIT_CENTS))} за {row['stars']} ⭐"
             lines.append(f"{what} — {escape(name)} {stamp}{refunded}".rstrip())
     else:
         lines.append("\nПокупок пока не было.")
@@ -218,7 +228,7 @@ async def render_payments(store: Store) -> tuple[str, InlineKeyboardMarkup]:
                     else (
                         f"↩️ #{row['id']} · 🧠 {model_catalog.title(row.get('model'))} · {row['stars']} ⭐"
                         if row.get("kind") == "model"
-                        else f"↩️ #{row['id']} · {row['requests']} зап. · {row['stars']} ⭐"
+                        else f"↩️ #{row['id']} · {format_usd(row.get('credit_cents', row['requests'] * REQUEST_CREDIT_CENTS))} · {row['stars']} ⭐"
                     )
                 ),
                 callback_data=f"adm:refund:ask:{row['id']}",
@@ -234,12 +244,11 @@ async def render_payments(store: Store) -> tuple[str, InlineKeyboardMarkup]:
 
 def promo_line(promo: dict) -> str:
     """Строка списка промокодов: награда, лимит и срок."""
-    reward: list[str] = []
-    if int(promo.get("requests") or 0):
-        reward.append(f"+{int(promo['requests'])} запросов")
-    if int(promo.get("image_credits") or 0):
-        reward.append(f"+{int(promo['image_credits'])} 🖼")
-    what = " и ".join(reward) or "без награды"
+    amount = (
+        int(promo.get("requests") or 0) * REQUEST_CREDIT_CENTS
+        + int(promo.get("image_credits") or 0) * IMAGE_CREDIT_CENTS
+    )
+    what = f"+{format_usd(amount)} на баланс" if amount else "без награды"
     limit = "∞" if not int(promo.get("max_uses") or 0) else str(int(promo["max_uses"]))
     line = (
         f"<code>{escape(str(promo['code']))}</code> — {what} · "
@@ -329,11 +338,10 @@ async def render_card(
     if not card:
         return "Пользователь не найден в базе.", back_kb("adm:users:0")
 
-    rt = await load_runtime(store, settings)
+    wallet = await store.wallet_snapshot(user_id)
     role = await resolve_role(card["user_id"], settings, store)
     name = f"@{card['username']}" if card.get("username") else (card.get("first_name") or "без имени")
     status = "🚫 забанен" if card.get("banned") else "✅ активен"
-    limit = "безлимит" if rt.daily_limit <= 0 else rt.daily_limit
     chosen = await store.get_model(card["user_id"])
     model_line = (
         f"🧠 Модель: <b>{escape(model_catalog.title(chosen))}</b>\n" if chosen else ""
@@ -343,9 +351,10 @@ async def render_card(
         f"ID: <code>{card['user_id']}</code>\n"
         f"Роль: {role_title(role) if role else 'обычный пользователь'}\n"
         f"Статус: {status}\n\n"
-        f"Сегодня: {card.get('used_today', 0)} из {limit}\n"
-        f"Бонусных запросов: <b>{card.get('bonus_requests', 0)}</b>\n"
-        f"🖼 Бонусных генераций картинок: <b>{card.get('image_credits', 0)}</b>\n"
+        f"💵 Баланс: <b>{format_usd(wallet['balance_cents'])}</b>\n"
+        f"Расход: {format_usd(wallet['spent_today_cents'])} сегодня · "
+        f"{format_usd(wallet['spent_cents'])} всего\n"
+        f"Запросов сегодня: {card.get('used_today', 0)}\n"
         f"{model_line}"
         f"Всего запросов: {card.get('total_requests', 0)}\n"
         f"Сообщений в истории: {card.get('history_len', 0)}"
@@ -367,12 +376,7 @@ async def render_card(
             ],
             [
                 InlineKeyboardButton(
-                    text="⭐ Выдать запросы", callback_data=f"adm:grant:{user_id}"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="🖼 Выдать генерации", callback_data=f"adm:ig:{user_id}"
+                    text="💵 Изменить баланс", callback_data=f"adm:grant:{user_id}"
                 )
             ],
             [InlineKeyboardButton(text="⬅️ К списку", callback_data="adm:users:0")],
@@ -388,7 +392,8 @@ async def render_model_access(
     lines = [
         "🧠 <b>Модели пользователя</b>",
         f"ID: <code>{user_id}</code>\n",
-        "Отмеченные модели доступны без оплаты. Бесплатная есть у всех.\n",
+        "Отмеченные модели открыты без платы за доступ. "
+        f"Каждый ответ списывает {format_usd(TEXT_COST_CENTS)} с баланса.\n",
     ]
     buttons: list[list[InlineKeyboardButton]] = []
     for item in model_catalog.CATALOG:
@@ -575,15 +580,17 @@ async def render_settings(
     text = (
         "⚙️ <b>Настройки</b>\n"
         "<i>Изменения применяются сразу, рестарт не нужен.</i>\n\n"
-        f"📏 Лимит в день: <b>{rt.daily_limit if rt.daily_limit > 0 else 'безлимит'}</b>{mark('daily_limit')}\n"
+        f"💵 Стартовый кредит: {format_usd(INITIAL_BALANCE_CENTS)} один раз на пользователя\n"
+        f"Ответ: {format_usd(TEXT_COST_CENTS)} · картинка: {format_usd(IMAGE_COST_CENTS)}\n"
+        "Баланс не сгорает, дневной квоты нет.\n"
         f"🧾 Глубина контекста: <b>{rt.max_context}</b>{mark('max_context')}\n"
         f"🔌 Провайдер: <b>{escape(PROVIDER_LABELS.get(rt.provider, rt.provider))}</b>{mark('ai_provider')}\n"
         f"🛟 Резерв: <b>{escape(_providers_text(rt.fallback))}</b>{mark('ai_fallback_provider')}\n"
         f"🧠 Модель: <code>{escape(rt.model)}</code>{mark('ai_model')}\n"
         f"🖼 Модель для фото: <code>{escape(rt.vision_model)}</code>{mark('ai_vision_model')}\n"
         f"📝 Промпт: <i>{escape(prompt)}</i>{mark('system_prompt')}\n\n"
-        f"⭐ Тарифы: <code>{escape(','.join(f'{n}:{s}' for n, s in rt.star_packages))}</code>{mark('star_packages')}\n"
-        f"💱 Курс: 1 ⭐ = <b>{rt.star_rate}</b> запросов{mark('star_rate')}\n\n"
+        f"⭐ Тарифы: {escape(', '.join(f'{format_usd(n * REQUEST_CREDIT_CENTS)} за {s} ⭐' for n, s in rt.star_packages))}{mark('star_packages')}\n"
+        f"💱 Курс: 1 ⭐ = <b>{format_usd(rt.star_rate * REQUEST_CREDIT_CENTS)}</b> внутренних кредитов{mark('star_rate')}\n\n"
         + channel_line
         + gate_line
         + "🛡 Защита: всегда включена — русский язык, анти-jailbreak, "
@@ -591,7 +598,6 @@ async def render_settings(
     )
     buttons = [
         [
-            InlineKeyboardButton(text="✏️ Лимит", callback_data="adm:set:edit:daily_limit"),
             InlineKeyboardButton(text="✏️ Контекст", callback_data="adm:set:edit:max_context"),
         ],
         [InlineKeyboardButton(text="🔌 Провайдер ИИ", callback_data="adm:set:providers")],
@@ -782,7 +788,6 @@ async def render_role_card(
 
 
 HINTS = {
-    "daily_limit": "Сколько сообщений в день разрешено одному пользователю. 0 — без ограничений.\n\nПришли число:",
     "max_context": "Сколько последних сообщений держать в контексте диалога. 0 — без памяти.\n\nПришли число:",
     "ai_provider": (
         "Основной провайдер ИИ. Удобнее выбирать кнопкой: "
@@ -798,13 +803,8 @@ HINTS = {
     "ai_model": "Имя модели провайдера.\nПримеры: <code>openrouter/free</code>, <code>google/gemma-4-31b-it:free</code>, <code>gemini-3.8-flash</code>.\n\nПришли название:",
     "ai_vision_model": "Модель, которая читает изображения.\nПримеры: <code>openrouter/free</code>, <code>inclusionai/ling-3.2-flash:free</code>, <code>nvidia/nemotron-3.5-super-vl:free</code>.\nЕсли модель занята, бот сам пробует резервные.\n\nПришли название:",
     "system_prompt": "Новый системный промпт — характер и правила ассистента.\n\nПришли текст:",
-    "star_packages": "Тарифы в формате <code>запросы:звёзды</code> через запятую.\nПример: <code>30:3,60:6,100:10</code>\n\nПришли тарифы:",
-    "star_rate": "Сколько запросов давать за 1 звезду, когда пользователь вводит свою сумму.\nПример: <code>10</code>\n\nПришли число:",
-    "image_daily_limit": (
-        "Сколько картинок в день пользователь может сгенерировать бесплатно.\n"
-        "<code>0</code> — только выданные администратором генерации.\n"
-        "Выданные генерации тратятся после бесплатных.\n\nПришли число:"
-    ),
+    "star_packages": "Тарифы: <code>центы:звёзды</code> через запятую.\nПример: <code>50:3,150:8,300:14</code> — $0.50 за 3 ⭐, $1.50 за 8 ⭐, $3.00 за 14 ⭐.\n\nПришли тарифы:",
+    "star_rate": "Сколько центов внутренних кредитов выдавать за 1 ⭐ для своей суммы.\nПример: <code>10</code> — $0.10 за 1 ⭐.\n\nПришли число центов:",
     "required_channel": (
         "Канал или группа, подписка на которую обязательна перед доступом к боту.\n\n"
         "Форматы: <code>@gazyavaGPT</code>, <code>https://t.me/gazyavaGPT</code> "
@@ -862,7 +862,7 @@ async def cb_grant_start(
     actor_role = await resolve_role(actor_id, settings, store)
     target_role = await resolve_role(user_id, settings, store)
     if user_id == actor_id and actor_role != ROLE_OWNER:
-        await call.answer("Себе запросы не начисляю — попроси другого админа.", show_alert=True)
+        await call.answer("Себе баланс не меняю — попроси другого админа.", show_alert=True)
         return
     if user_id != actor_id and rank(target_role) >= rank(actor_role):
         await call.answer("Нельзя менять баланс равного или старшего по роли", show_alert=True)
@@ -870,9 +870,10 @@ async def cb_grant_start(
     await state.set_state(Panel.grant)
     await state.update_data(grant_user_id=user_id)
     await call.message.edit_text(
-        f"⭐ <b>Выдать запросы</b> пользователю <code>{user_id}</code>\n\n"
-        "Пришли количество целым числом. Чтобы отозвать, укажи отрицательное число.\n"
-        "Например: <code>50</code> или <code>-10</code>.\n/cancel — отмена.",
+        f"💵 <b>Изменить баланс</b> пользователя <code>{user_id}</code>\n\n"
+        "Пришли сумму в долларах с точностью до цента. Минус — списать.\n"
+        "Например: <code>5.00</code> или <code>-0.50</code>.\n"
+        "Это внутренние кредиты без вывода в деньги.\n/cancel — отмена.",
         reply_markup=back_kb("adm:main"),
     )
     await call.answer()
@@ -883,12 +884,13 @@ async def on_grant_amount(
     message: Message, bot: Bot, store: Store, settings: Settings, state: FSMContext
 ) -> None:
     raw = (message.text or "").strip()
-    if not raw.lstrip("+-").isdigit():
-        await message.answer("Пришли целое число, например <code>50</code> или <code>-10</code>.")
+    try:
+        amount = parse_usd(raw)
+    except ValueError:
+        await message.answer("Пришли сумму в долларах, например <code>5.00</code> или <code>-0.50</code>.")
         return
-    amount = int(raw)
     if amount == 0 or abs(amount) > 100_000:
-        await message.answer("Число должно быть от -100000 до 100000, кроме нуля.")
+        await message.answer("Сумма должна быть от -$1000.00 до $1000.00, кроме нуля.")
         return
     data = await state.get_data()
     user_id = int(data.get("grant_user_id", 0))
@@ -896,18 +898,27 @@ async def on_grant_amount(
         await state.clear()
         await message.answer("Пользователь не найден. Открой карточку заново.")
         return
-    balance = await store.add_bonus(user_id, amount)
+    actor_id = message.from_user.id if message.from_user else 0
+    actor_role = await resolve_role(actor_id, settings, store)
+    target_role = await resolve_role(user_id, settings, store)
+    if (user_id == actor_id and actor_role != ROLE_OWNER) or (
+        user_id != actor_id and rank(target_role) >= rank(actor_role)
+    ):
+        await state.clear()
+        await message.answer("Нельзя менять баланс этого пользователя с твоей ролью.")
+        return
+    balance = await store.add_balance(user_id, amount)
     await state.clear()
     await message.answer(
-        f"✅ Изменение: {amount:+d} запросов.\n"
-        f"Баланс пользователя <code>{user_id}</code>: <b>{balance}</b>."
+        f"✅ Изменение баланса: {'+' if amount > 0 else ''}{format_usd(amount)}.\n"
+        f"Баланс пользователя <code>{user_id}</code>: <b>{format_usd(balance)}</b>."
     )
     try:
         await bot.send_message(
             user_id,
             f"⭐ Администратор {'начислил' if amount > 0 else 'списал'} "
-            f"<b>{abs(amount)}</b> запросов.\n"
-            f"Твой запас бонусных запросов: <b>{balance}</b>.",
+            f"<b>{format_usd(abs(amount))}</b> внутренних кредитов.\n"
+            f"Баланс: <b>{format_usd(balance)}</b>.",
         )
     except TelegramAPIError:
         pass
@@ -917,76 +928,29 @@ async def on_grant_amount(
 
 @router.message(Panel.grant, ~Command("cancel"))
 async def on_grant_non_text(message: Message) -> None:
-    await message.answer("Пришли количество запросов числом или нажми /cancel.")
+    await message.answer("Пришли сумму в долларах, например <code>5.00</code>, или /cancel.")
 
 
 @router.callback_query(F.data.startswith("adm:ig:"))
 async def cb_image_grant_start(
     call: CallbackQuery, state: FSMContext, store: Store, settings: Settings
 ) -> None:
-    user_id = int(call.data.rsplit(":", 1)[1])
-    actor = call.from_user
-    actor_id = actor.id if actor else 0
-    actor_role = await resolve_role(actor_id, settings, store)
-    target_role = await resolve_role(user_id, settings, store)
-    if user_id == actor_id and actor_role != ROLE_OWNER:
-        await call.answer("Себе генерации не начисляю — попроси другого админа.", show_alert=True)
-        return
-    if user_id != actor_id and rank(target_role) >= rank(actor_role):
-        await call.answer("Нельзя менять баланс равного или старшего по роли", show_alert=True)
-        return
-    await state.set_state(Panel.image_grant)
-    await state.update_data(image_user_id=user_id)
-    await call.message.edit_text(
-        f"🖼 <b>Выдать генерации картинок</b> пользователю <code>{user_id}</code>\n\n"
-        "Пришли количество целым числом. Чтобы отозвать, укажи отрицательное число.\n"
-        "Например: <code>5</code> или <code>-1</code>.\n/cancel — отмена.",
-        reply_markup=back_kb("adm:main"),
-    )
-    await call.answer()
+    # Старые кнопки ведут к тому же единому кошельку.
+    await cb_grant_start(call, state, store, settings)
 
 
 @router.message(Panel.image_grant, F.text, ~Command("cancel"))
 async def on_image_grant_amount(
     message: Message, bot: Bot, store: Store, settings: Settings, state: FSMContext
 ) -> None:
-    raw = (message.text or "").strip()
-    if not raw.lstrip("+-").isdigit():
-        await message.answer("Пришли целое число, например <code>5</code> или <code>-1</code>.")
-        return
-    amount = int(raw)
-    if amount == 0 or abs(amount) > 10_000:
-        await message.answer("Число должно быть от -10000 до 10000, кроме нуля.")
-        return
     data = await state.get_data()
-    user_id = int(data.get("image_user_id", 0))
-    if user_id <= 0 or not await store.user_card(user_id):
-        await state.clear()
-        await message.answer("Пользователь не найден. Открой карточку заново.")
-        return
-    balance = await store.add_image_credits(user_id, amount)
-    await state.clear()
-    await message.answer(
-        f"✅ Изменение: {amount:+d} генераций картинок.\n"
-        f"Баланс пользователя <code>{user_id}</code>: <b>{balance}</b>."
-    )
-    try:
-        await bot.send_message(
-            user_id,
-            "🖼 Администратор "
-            f"{'начислил' if amount > 0 else 'списал'} <b>{abs(amount)}</b> "
-            "генераций картинок.\n"
-            f"Твой запас генераций: <b>{balance}</b>.",
-        )
-    except TelegramAPIError:
-        pass
-    text, kb = await render_card(store, user_id, settings)
-    await message.answer(text, reply_markup=kb)
+    await state.update_data(grant_user_id=int(data.get("image_user_id", 0)))
+    await on_grant_amount(message, bot, store, settings, state)
 
 
 @router.message(Panel.image_grant, ~Command("cancel"))
 async def on_image_grant_non_text(message: Message) -> None:
-    await message.answer("Пришли количество генераций числом или нажми /cancel.")
+    await on_grant_non_text(message)
 
 
 # --------------------------------------------------------------------------- статистика
@@ -1104,33 +1068,25 @@ async def on_promo_code(message: Message, store: Store, state: FSMContext) -> No
     await state.set_state(Panel.promo_reward)
     await message.answer(
         f"Код: <code>{escape(code)}</code>\n\n"
-        "Шаг 2 из 4. Что выдаёт код?\n"
-        "• <code>50</code> — 50 запросов\n"
-        "• <code>50+5</code> — 50 запросов и 5 генераций картинок\n"
-        "• <code>0+3</code> — только 3 генерации картинок\n/cancel — отмена."
+        "Шаг 2 из 4. Сколько внутренних кредитов выдаёт код?\n"
+        "Пришли сумму в долларах, например <code>0.50</code> или <code>5.00</code>.\n"
+        "Кредит подходит для ответов и картинок.\n/cancel — отмена."
     )
 
 
 @router.message(Panel.promo_reward, F.text, ~Command("cancel"))
 async def on_promo_reward(message: Message, state: FSMContext) -> None:
-    raw = (message.text or "").strip().replace(" ", "")
-    match = re.fullmatch(r"(\d{1,6})(?:\+(\d{1,5}))?", raw)
-    if not match:
-        await message.answer(
-            "Формат: <code>50</code> или <code>50+5</code>. Попробуй ещё раз."
-        )
+    try:
+        amount = parse_usd((message.text or "").strip())
+    except ValueError:
+        await message.answer("Пришли сумму в долларах, например <code>0.50</code>.")
         return
-    requests = int(match.group(1))
-    images = int(match.group(2) or 0)
-    if requests == 0 and images == 0:
-        await message.answer("Нужна хотя бы одна награда: запросы или картинки.")
-        return
-    if requests > 100_000 or images > 10_000:
-        await message.answer("Слишком много: до 100000 запросов и до 10000 картинок.")
+    if not 0 < amount <= 100_000:
+        await message.answer("Награда должна быть от $0.01 до $1000.00.")
         return
     data = await state.get_data()
     draft = dict(data.get("promo_draft") or {})
-    draft.update({"requests": requests, "image_credits": images})
+    draft.update({"requests": amount // REQUEST_CREDIT_CENTS, "image_credits": 0})
     await state.update_data(promo_draft=draft)
     await state.set_state(Panel.promo_uses)
     await message.answer(
@@ -1204,7 +1160,7 @@ async def on_promo_code_non_text(message: Message) -> None:
 
 @router.message(Panel.promo_reward)
 async def on_promo_reward_non_text(message: Message) -> None:
-    await message.answer("Пришли награду текстом: <code>50</code> или <code>50+5</code>.")
+    await message.answer("Пришли сумму в долларах, например <code>0.50</code>.")
 
 
 @router.message(Panel.promo_uses)
@@ -1249,10 +1205,11 @@ async def cb_refund_ask(call: CallbackQuery, store: Store) -> None:
             "Если она была выбрана, бот вернётся к общей модели."
         )
     else:
-        product = f"<b>{payment['requests']}</b> запросов за <b>{payment['stars']}</b> ⭐"
+        amount = format_usd(payment.get("credit_cents", payment["requests"] * REQUEST_CREDIT_CENTS))
+        product = f"<b>{amount}</b> внутренних кредитов за <b>{payment['stars']}</b> ⭐"
         effect = (
-            "Telegram вернёт звёзды пользователю, а с его бонусного баланса спишутся "
-            "эти запросы."
+            "Telegram вернёт звёзды пользователю. Купленный кредит спишется с его "
+            "внутреннего баланса, остаток не опустится ниже нуля."
         )
     await call.message.edit_text(
         f"↩️ <b>Вернуть звёзды?</b>\n\n"
@@ -1337,14 +1294,14 @@ async def cb_refund_do(call: CallbackQuery, bot: Bot, store: Store) -> None:
             except TelegramAPIError:
                 pass
         else:
-            balance = await store.add_bonus(payment["user_id"], -int(payment["requests"]))
+            balance = refunded["balance_cents"]
             try:
                 await bot.send_message(
                     payment["user_id"],
                     f"↩️ <b>Возврат выполнен</b>\n\n"
                     f"Звёзды за покупку ({payment['stars']} ⭐) возвращены Telegram.\n"
-                    f"Списано запросов: <b>{payment['requests']}</b>\n"
-                    f"Остаток бонусных запросов: <b>{balance}</b>.",
+                    f"Возвращённый внутренний кредит: <b>{format_usd(refunded.get('credit_cents', payment['requests'] * REQUEST_CREDIT_CENTS))}</b>\n"
+                    f"Баланс: <b>{format_usd(balance)}</b>.",
                 )
             except TelegramAPIError:
                 pass
@@ -1749,18 +1706,12 @@ async def on_edit_value(
 
     value = (message.text or "").strip()
 
-    if key in {"daily_limit", "max_context", "image_daily_limit"}:
+    if key == "max_context":
         if not value.isdigit():
-            await message.answer("Нужно целое число, например <code>30</code>. 0 — без ограничений.")
+            await message.answer("Нужно целое число, например <code>30</code>. 0 — без памяти.")
             return
         number = int(value)
-        if key == "daily_limit" and number > 10000:
-            await message.answer("Слишком много. Поставь до 10000.")
-            return
-        if key == "image_daily_limit" and number > 1000:
-            await message.answer("Слишком много. Поставь до 1000 картинок в день.")
-            return
-        if key == "max_context" and number > 100:
+        if number > 100:
             await message.answer("Слишком много. Поставь до 100.")
             return
     elif key == "ai_provider":
@@ -1798,7 +1749,7 @@ async def on_edit_value(
             return
         number = int(value)
         if not 1 <= number <= 1000:
-            await message.answer("Поставь от 1 до 1000 запросов за звезду.")
+            await message.answer("Поставь от 1 до 1000 центов за звезду ($0.01–$10.00).")
             return
         value = str(number)
     elif key == "star_packages":
@@ -2096,7 +2047,7 @@ async def render_fun(store: Store) -> tuple[str, InlineKeyboardMarkup]:
         f"💬 Запросов сегодня: <b>{stats['requests_today']}</b>\n"
         f"👍/👎 за ответы: {feedback['up']} / {feedback['down']}\n\n"
         "🎲 <b>Рулетка</b> — случайному пользователю случайный бонус.\n"
-        "🎁 <b>Бонус всем</b> — подарить запросы всем сразу.\n"
+        "🎁 <b>Бонус всем</b> — пополнить внутренний баланс всем сразу.\n"
         "📈 <b>Активность</b> — график запросов за 7 дней.\n"
         "🏆 <b>Зал славы</b> — лучшие по запросам и покупкам.\n"
         "🩺 <b>Диагностика</b> — БД, ИИ, webhook и аптайм.\n"
@@ -2119,13 +2070,13 @@ async def render_fun_gift(store: Store) -> tuple[str, InlineKeyboardMarkup]:
     buttons = [
         [
             InlineKeyboardButton(
-                text=f"+{amount} всем", callback_data=f"adm:fun:gift:{amount}"
+                text=f"+{format_usd(amount * REQUEST_CREDIT_CENTS)} всем", callback_data=f"adm:fun:gift:{amount}"
             )
             for amount in FUN_GIFTS[:2]
         ],
         [
             InlineKeyboardButton(
-                text=f"+{amount} всем", callback_data=f"adm:fun:gift:{amount}"
+                text=f"+{format_usd(amount * REQUEST_CREDIT_CENTS)} всем", callback_data=f"adm:fun:gift:{amount}"
             )
             for amount in FUN_GIFTS[2:]
         ],
@@ -2313,7 +2264,7 @@ async def cb_fun_gift_do(call: CallbackQuery, store: Store) -> None:
     count = await store.add_bonus_all(amount)
     text = (
         "🎁 <b>Подарок разлетелся</b>\n\n"
-        f"Каждому активному пользователю: <b>+{amount}</b> запросов.\n"
+        f"Каждому активному пользователю: <b>+{format_usd(amount * REQUEST_CREDIT_CENTS)}</b> на баланс.\n"
         f"Получателей: <b>{count}</b>.\n\n"
         "<i>Забаненные и удалённые не учитывались.</i>"
     )
@@ -2354,14 +2305,14 @@ async def cb_fun_wheel(
         await bot.send_message(
             winner,
             f"🎉 <b>Рулетка бонуса!</b>\n\n"
-            f"Тебе выпало <b>+{amount}</b> запросов.\n"
-            f"Теперь у тебя <b>{balance}</b> бонусных запросов.",
+            f"Тебе выпало <b>+{format_usd(amount * REQUEST_CREDIT_CENTS)}</b> внутренних кредитов.\n"
+            f"Баланс: <b>{format_usd(balance)}</b>.",
         )
     text = (
         "🎲 <b>Рулетка бонуса</b>\n\n"
         f"Победитель: {name} (<code>{winner}</code>)\n"
-        f"Приз: <b>+{amount}</b> запросов\n"
-        f"Баланс: <b>{balance}</b>\n\n"
+        f"Приз: <b>+{format_usd(amount * REQUEST_CREDIT_CENTS)}</b> внутренних кредитов\n"
+        f"Баланс: <b>{format_usd(balance)}</b>\n\n"
         "<i>Пользователь получил уведомление.</i>"
     )
     with contextlib.suppress(TelegramAPIError):

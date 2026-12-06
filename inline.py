@@ -106,29 +106,17 @@ async def on_inline(
         )
         return
 
-    cached = _cache_get(prompt)
-    if cached:
-        await query.answer(
-            [
-                _article(
-                    "ai-cache",
-                    t(lang, "inline.answer_title", prompt=prompt[:60]),
-                    cached,
-                    t(lang, "inline.answer_desc"),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
-        return
-
     if user is not None:
         await store.ensure_user(user.id, user.username, user.first_name)
+        role = await resolve_role(user.id, settings, store)
+        if not has_admin_access(role) and await store.is_banned(user.id):
+            await query.answer([], cache_time=0, is_personal=True)
+            return
 
+    cache_key = f"{user.id if user else 0}:{lang}:{prompt}"
+    cached = _cache_get(cache_key)
     runtime = await load_runtime(store, settings)
-    role = await resolve_role(user.id, settings, store) if user else None
-    limit = 0 if has_admin_access(role) else runtime.daily_limit
-    reserved = await store.try_consume(user.id, limit) if user else None
+    reserved = await store.try_consume(user.id, 0) if user else None
     if reserved is None:
         await query.answer(
             [
@@ -149,7 +137,19 @@ async def on_inline(
         return
 
     model = runtime.model or None
+    completed = False
     try:
+        if cached:
+            await query.answer(
+                [_article(
+                    "ai-cache", t(lang, "inline.answer_title", prompt=prompt[:60]),
+                    cached, t(lang, "inline.answer_desc"),
+                )],
+                cache_time=0,
+                is_personal=True,
+            )
+            completed = True
+            return
         await ai.use_provider(runtime.provider, runtime.fallback)
         answer = await asyncio.wait_for(
             ai.reply(
@@ -161,9 +161,32 @@ async def on_inline(
             ),
             timeout=AI_TIMEOUT,
         )
+        text = (answer or "").strip()
+        if not text:
+            await query.answer([], cache_time=0, is_personal=True)
+            return
+
+        html = to_telegram_html(text)
+        results = [
+            _article(
+                "ai-answer", t(lang, "inline.answer_title", prompt=prompt[:60]),
+                html, t(lang, "inline.answer_desc"),
+            )
+        ]
+        short = html if len(html) <= 900 else html[:900].rsplit(" ", 1)[0] + "…"
+        results.append(
+            _article(
+                "ai-share", t(lang, "inline.share_title"), short,
+                t(lang, "inline.share_desc"),
+            )
+        )
+        await query.answer(results, cache_time=0, is_personal=True)
+        completed = True
+        _cache_put(cache_key, html)
+        if user is not None:
+            with contextlib.suppress(Exception):
+                await store.add_exchange(user.id, prompt, text, 2)
     except asyncio.TimeoutError:
-        if user is not None and reserved:
-            await store.refund_consume(user.id, reserved)
         await query.answer(
             [
                 _article(
@@ -182,8 +205,6 @@ async def on_inline(
         )
         return
     except Exception:  # noqa: BLE001 — inline не должен падать молча
-        if user is not None and reserved:
-            await store.refund_consume(user.id, reserved)
         await query.answer(
             [
                 _article(
@@ -201,38 +222,9 @@ async def on_inline(
             ),
         )
         return
-
-    text = (answer or "").strip()
-    if not text:
-        if user is not None and reserved:
-            await store.refund_consume(user.id, reserved)
-        await query.answer([], cache_time=0, is_personal=True)
-        return
-
-    html = to_telegram_html(text)
-    _cache_put(prompt, html)
-    if user is not None:
-        with contextlib.suppress(Exception):
-            await store.add_exchange(user.id, prompt, text, 2)
-
-    results = [
-        _article(
-            "ai-answer",
-            t(lang, "inline.answer_title", prompt=prompt[:60]),
-            html,
-            t(lang, "inline.answer_desc"),
-        )
-    ]
-    short = html if len(html) <= 900 else html[:900].rsplit(" ", 1)[0] + "…"
-    results.append(
-        _article(
-            "ai-share",
-            t(lang, "inline.share_title"),
-            short,
-            t(lang, "inline.share_desc"),
-        )
-    )
-    await query.answer(results, cache_time=0, is_personal=True)
+    finally:
+        if not completed and user is not None:
+            await asyncio.shield(store.refund_consume(user.id, reserved))
 
 
 async def _lang(store: Store, settings: Settings, user_id: int) -> str:

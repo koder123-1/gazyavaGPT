@@ -14,6 +14,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 
 from config import Settings
+from billing import REQUEST_CREDIT_CENTS, format_usd
 from i18n import normalize_lang, t
 from store import Store
 import gamification
@@ -58,14 +59,14 @@ async def accept_referral(
     if invited_id <= 0 or referrer_id <= 0 or invited_id == referrer_id:
         return False
     claimed = await store.claim_referral(
-        referrer_id, invited_id, window_seconds=REF_WINDOW_SECONDS
+        referrer_id, invited_id, window_seconds=REF_WINDOW_SECONDS,
+        reward_cents=settings.invite_reward * REQUEST_CREDIT_CENTS,
+        invited_cents=settings.invited_reward * REQUEST_CREDIT_CENTS,
     )
     if not claimed:
         # Повторная попытка уже ничего не даст: чистим метку, чтобы не копилась.
         await store.delete_setting(pending_key(invited_id))
         return False
-    await store.add_bonus(referrer_id, settings.invite_reward)
-    await store.add_bonus(invited_id, settings.invited_reward)
     await store.delete_setting(pending_key(invited_id))
     ref_lang = normalize_lang(await store.get_lang(referrer_id) or settings.default_lang)
     count = await store.referral_count(referrer_id)
@@ -89,7 +90,7 @@ async def accept_referral(
         ref_lang,
         "invite.joined",
         name=display,
-        amount=settings.invite_reward,
+        amount=format_usd(settings.invite_reward * REQUEST_CREDIT_CENTS),
         count=count,
     )
     if extra:

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from billing import REQUEST_CREDIT_CENTS, format_usd
+
 LANGS = ("ru", "uk", "be", "en")
 LANG_NAMES = {"ru": "Русский", "uk": "Українська", "be": "Беларуская", "en": "English"}
 LANG_FLAGS = {"ru": "🇷🇺", "uk": "🇺🇦", "be": "🇧🇾", "en": "🇬🇧"}
@@ -19,6 +21,86 @@ LANG_HUMAN = {
 }
 
 TR: dict[str, dict[str, str]] = {
+    "wallet.start": {
+        "ru": "💵 Баланс: <b>{balance}</b>\nКаждому пользователю один раз начисляется {initial} внутренних кредитов. Ответ ИИ — {text_cost}, картинка — {image_cost}.\nБаланс не сгорает, дневной квоты нет. Это кредит для бота, вывести его в деньги нельзя.",
+        "uk": "💵 Баланс: <b>{balance}</b>\nКожному користувачу один раз нараховується {initial} внутрішніх кредитів. Відповідь ШІ — {text_cost}, картинка — {image_cost}.\nБаланс не згорає, денної квоти немає. Це кредит для бота, вивести його в гроші не можна.",
+        "be": "💵 Баланс: <b>{balance}</b>\nКожнаму карыстальніку адзін раз налічваецца {initial} унутраных крэдытаў. Адказ ШІ — {text_cost}, малюнак — {image_cost}.\nБаланс не згарае, дзённай квоты няма. Гэта крэдыт для бота, вывесці яго ў грошы нельга.",
+        "en": "💵 Balance: <b>{balance}</b>\nEvery user receives {initial} in app credit once. AI answer: {text_cost}; image: {image_cost}.\nCredit never expires and there is no daily quota. It is for use in the bot and cannot be withdrawn as cash.",
+    },
+    "wallet.help": {
+        "ru": "<b>Баланс</b>\nСтартовые {initial} начисляются каждому один раз. Ответ ИИ, включая платные модели, — {text_cost}; генерация или редактирование картинки — {image_cost}. Дневной квоты нет, баланс не сгорает. При ошибке списание возвращается. Приветствия и утилиты без ИИ бесплатны.\nЭто внутренние кредиты без вывода в деньги. Баланс — /me, пополнение — /buy.\n\n",
+        "uk": "<b>Баланс</b>\nСтартові {initial} нараховуються кожному один раз. Відповідь ШІ, включно з платними моделями, — {text_cost}; генерація або редагування картинки — {image_cost}. Денної квоти немає, баланс не згорає. При помилці списання повертається. Привітання й утиліти без ШІ безкоштовні.\nЦе внутрішні кредити без виведення в гроші. Баланс — /me, поповнення — /buy.\n\n",
+        "be": "<b>Баланс</b>\nСтартавыя {initial} налічваюцца кожнаму адзін раз. Адказ ШІ, у тым ліку платных мадэляў, — {text_cost}; генерацыя або рэдагаванне малюнка — {image_cost}. Дзённай квоты няма, баланс не згарае. Пры памылцы спісанне вяртаецца. Прывітанні і ўтыліты без ШІ бясплатныя.\nГэта ўнутраныя крэдыты без вываду ў грошы. Баланс — /me, папаўненне — /buy.\n\n",
+        "en": "<b>Balance</b>\nEvery user gets {initial} in starting credit once. Each AI answer, including paid models, costs {text_cost}; image generation or editing costs {image_cost}. No daily quota or expiry. Failed operations are refunded. Greetings and tools without AI are free.\nThis is app credit with no cash withdrawal. Balance: /me. Top up: /buy.\n\n",
+    },
+    "promo.ok": {
+        "ru": "🎉 Промокод <code>{code}</code> активирован!\nНачислено: <b>+{amount}</b>\nБаланс: <b>{balance}</b>.",
+        "uk": "🎉 Промокод <code>{code}</code> активовано!\nНараховано: <b>+{amount}</b>\nБаланс: <b>{balance}</b>.",
+        "be": "🎉 Промокод <code>{code}</code> актываваны!\nНалічана: <b>+{amount}</b>\nБаланс: <b>{balance}</b>.",
+        "en": "🎉 Promo code <code>{code}</code> activated!\nAdded: <b>+{amount}</b>\nBalance: <b>{balance}</b>.",
+    },
+    "pay.menu": {
+        "ru": "⭐ <b>Пополнение внутреннего баланса</b>\n\nБаланс: <b>{balance}</b>\n\n{packages}\n\nСвоя сумма: <b>1 ⭐ = {rate}</b> внутренних кредитов (от {minimum} до {maximum} ⭐).\nОтвет ИИ — {text_cost}, картинка — {image_cost}. Баланс не сгорает, дневной квоты нет. Это внутренний кредит без вывода в деньги.\n\n<i>Оплачивая, ты принимаешь условия покупки.</i>",
+        "uk": "⭐ <b>Поповнення внутрішнього балансу</b>\n\nБаланс: <b>{balance}</b>\n\n{packages}\n\nСвоя сума: <b>1 ⭐ = {rate}</b> внутрішніх кредитів (від {minimum} до {maximum} ⭐).\nВідповідь ШІ — {text_cost}, картинка — {image_cost}. Баланс не згорає, денної квоти немає. Це внутрішній кредит без виведення в гроші.\n\n<i>Оплачуючи, ти приймаєш умови покупки.</i>",
+        "be": "⭐ <b>Папаўненне ўнутранага балансу</b>\n\nБаланс: <b>{balance}</b>\n\n{packages}\n\nСвая сума: <b>1 ⭐ = {rate}</b> унутраных крэдытаў (ад {minimum} да {maximum} ⭐).\nАдказ ШІ — {text_cost}, малюнак — {image_cost}. Баланс не згарае, дзённай квоты няма. Гэта ўнутраны крэдыт без вываду ў грошы.\n\n<i>Аплачваючы, ты прымаеш умовы пакупкі.</i>",
+        "en": "⭐ <b>Top up app balance</b>\n\nBalance: <b>{balance}</b>\n\n{packages}\n\nCustom amount: <b>1 ⭐ = {rate}</b> app credit ({minimum}–{maximum} ⭐).\nAI answer: {text_cost}; image: {image_cost}. Credit never expires and there is no daily quota. Credit cannot be withdrawn as cash.\n\n<i>Payment means you accept the purchase terms.</i>",
+    },
+    "pay.terms": {
+        "ru": "<b>Условия покупки</b>\n\n• Вы покупаете внутренние кредиты для {bot}. Знак $ — единица внутреннего баланса, кредит нельзя вывести или обменять на деньги.\n• Каждый пользователь получает {initial} стартового кредита один раз. Баланс не сгорает, дневной квоты нет.\n• Ответ любой модели, включая открытые за Stars, — {text_cost}. Генерация или редактирование картинки — {image_cost}. При ошибке списание возвращается.\n• Оплата — Telegram Stars. Курс: 1 ⭐ = {rate} внутренних кредитов. Суммы пакетов указаны до оплаты.\n• Если включена обязательная подписка, нужно вступить в указанный канал.\n• Вопросы и возврат Stars — /paysupport. При возврате купленный кредит списывается с баланса.\n\nОплачивая, вы принимаете эти условия.",
+        "uk": "<b>Умови покупки</b>\n\n• Ви купуєте внутрішні кредити для {bot}. Знак $ — одиниця внутрішнього балансу, кредит не можна вивести чи обміняти на гроші.\n• Кожен користувач отримує {initial} стартового кредиту один раз. Баланс не згорає, денної квоти немає.\n• Відповідь будь-якої моделі, включно з відкритими за Stars, — {text_cost}. Генерація або редагування картинки — {image_cost}. При помилці списання повертається.\n• Оплата — Telegram Stars. Курс: 1 ⭐ = {rate} внутрішніх кредитів. Суми пакетів указано до оплати.\n• Якщо ввімкнено обов'язкову підписку, потрібно вступити до вказаного каналу.\n• Питання й повернення Stars — /paysupport. При поверненні куплений кредит списується з балансу.\n\nОплачуючи, ви приймаєте ці умови.",
+        "be": "<b>Умовы пакупкі</b>\n\n• Вы купляеце ўнутраныя крэдыты для {bot}. Знак $ — адзінка ўнутранага балансу, крэдыт нельга вывесці ці абмяняць на грошы.\n• Кожны карыстальнік атрымлівае {initial} стартавага крэдыту адзін раз. Баланс не згарае, дзённай квоты няма.\n• Адказ любой мадэлі, у тым ліку адкрытых за Stars, — {text_cost}. Генерацыя або рэдагаванне малюнка — {image_cost}. Пры памылцы спісанне вяртаецца.\n• Аплата — Telegram Stars. Курс: 1 ⭐ = {rate} унутраных крэдытаў. Сумы пакетаў пазначаны да аплаты.\n• Калі ўключана абавязковая падпіска, трэба ўступіць у пазначаны канал.\n• Пытанні і вяртанне Stars — /paysupport. Пры вяртанні набыты крэдыт спісваецца з балансу.\n\nАплачваючы, вы прымаеце гэтыя ўмовы.",
+        "en": "<b>Purchase terms</b>\n\n• You buy app credit for {bot}. The $ sign is a unit of app balance. Credit cannot be withdrawn or exchanged for cash.\n• Every user gets {initial} in starting credit once. No expiry or daily quota.\n• Each answer on any model, including models unlocked with Stars, costs {text_cost}. Image generation or editing costs {image_cost}. Failed operations are refunded.\n• Payment is in Telegram Stars. Rate: 1 ⭐ = {rate} app credit. Package amounts are shown before payment.\n• If channel membership is required, you must join the specified channel.\n• Questions and Stars refunds: /paysupport. Refunded purchases have their credit removed from the app balance.\n\nBy paying, you accept these terms.",
+    },
+    "pay.custom": {
+        "ru": "✏️ Сколько Stars потратить? От {minimum} до {maximum}.\n1 ⭐ = {rate} внутренних кредитов.\nПришли число звёзд, например <code>40</code>.",
+        "uk": "✏️ Скільки Stars витратити? Від {minimum} до {maximum}.\n1 ⭐ = {rate} внутрішніх кредитів.\nНадішли число зірок, наприклад <code>40</code>.",
+        "be": "✏️ Колькі Stars патраціць? Ад {minimum} да {maximum}.\n1 ⭐ = {rate} унутраных крэдытаў.\nДашлі лік зорак, напрыклад <code>40</code>.",
+        "en": "✏️ How many Stars? {minimum}–{maximum}.\n1 ⭐ = {rate} app credit.\nSend the number of Stars, for example <code>40</code>.",
+    },
+    "pay.custom_button": {
+        "ru": "✏️ Своя сумма Stars", "uk": "✏️ Своя сума Stars",
+        "be": "✏️ Свая сума Stars", "en": "✏️ Custom Stars amount",
+    },
+    "pay.invoice_title": {
+        "ru": "{amount} — баланс {bot}", "uk": "{amount} — баланс {bot}",
+        "be": "{amount} — баланс {bot}", "en": "{amount} — {bot} credit",
+    },
+    "pay.invoice_desc": {
+        "ru": "{amount} внутренних кредитов за {stars} ⭐. Не сгорают, без дневной квоты. Используются в боте, без вывода в деньги.",
+        "uk": "{amount} внутрішніх кредитів за {stars} ⭐. Не згорають, без денної квоти. Для використання в боті, без виведення в гроші.",
+        "be": "{amount} унутраных крэдытаў за {stars} ⭐. Не згараюць, без дзённай квоты. Для выкарыстання ў боце, без вываду ў грошы.",
+        "en": "{amount} in app credit for {stars} ⭐. No expiry or daily quota. For use in the bot; no cash withdrawal.",
+    },
+    "pay.model_desc": {
+        "ru": "Разовое открытие модели {model} за {stars} ⭐. Без подписки. Каждый ответ стоит {cost} с внутреннего баланса.",
+        "uk": "Разове відкриття моделі {model} за {stars} ⭐. Без підписки. Кожна відповідь коштує {cost} із внутрішнього балансу.",
+        "be": "Разавае адкрыццё мадэлі {model} за {stars} ⭐. Без падпіскі. Кожны адказ каштуе {cost} з унутранага балансу.",
+        "en": "One-time unlock of {model} for {stars} ⭐. No subscription. Each answer costs {cost} from your app balance.",
+    },
+    "pay.model_paid": {
+        "ru": "🧠 <b>Модель открыта: {model}</b>\nОплата разовая. Каждый ответ стоит {cost} с внутреннего баланса.\nВыбрать модель — /model. Поддержка — /paysupport.",
+        "uk": "🧠 <b>Модель відкрито: {model}</b>\nОплата разова. Кожна відповідь коштує {cost} із внутрішнього балансу.\nОбрати модель — /model. Підтримка — /paysupport.",
+        "be": "🧠 <b>Мадэль адкрыта: {model}</b>\nАплата разавая. Кожны адказ каштуе {cost} з унутранага балансу.\nВыбраць мадэль — /model. Падтрымка — /paysupport.",
+        "en": "🧠 <b>Model unlocked: {model}</b>\nOne-time payment. Each answer costs {cost} from your app balance.\nChoose a model: /model. Support: /paysupport.",
+    },
+    "pay.model_already": {
+        "ru": "✅ Этот платёж уже учтён. Доступные модели — /model. Вопросы по доступу или возврату — /paysupport.",
+        "uk": "✅ Цей платіж уже враховано. Доступні моделі — /model. Питання щодо доступу або повернення — /paysupport.",
+        "be": "✅ Гэты плацёж ужо ўлічаны. Даступныя мадэлі — /model. Пытанні пра доступ або вяртанне — /paysupport.",
+        "en": "✅ This payment was already recorded. Available models: /model. Access or refund questions: /paysupport.",
+    },
+    "pay.paid": {
+        "ru": "✅ <b>Оплата получена!</b>\nНачислено: <b>+{amount}</b>\nБаланс: <b>{balance}</b>\n\nВнутренние кредиты не сгорают, вывести их в деньги нельзя. Поддержка — /paysupport.",
+        "uk": "✅ <b>Оплату отримано!</b>\nНараховано: <b>+{amount}</b>\nБаланс: <b>{balance}</b>\n\nВнутрішні кредити не згорають, вивести їх у гроші не можна. Підтримка — /paysupport.",
+        "be": "✅ <b>Аплата атрымана!</b>\nНалічана: <b>+{amount}</b>\nБаланс: <b>{balance}</b>\n\nУнутраныя крэдыты не згараюць, вывесці іх у грошы нельга. Падтрымка — /paysupport.",
+        "en": "✅ <b>Payment received!</b>\nAdded: <b>+{amount}</b>\nBalance: <b>{balance}</b>\n\nApp credit never expires and cannot be withdrawn as cash. Support: /paysupport.",
+    },
+    "pay.already": {
+        "ru": "✅ Эта оплата уже учтена. Баланс: <b>{balance}</b>.",
+        "uk": "✅ Цю оплату вже враховано. Баланс: <b>{balance}</b>.",
+        "be": "✅ Гэтая аплата ўжо ўлічана. Баланс: <b>{balance}</b>.",
+        "en": "✅ This payment was already credited. Balance: <b>{balance}</b>.",
+    },
     # ------------------------------------------------------------------ общее
     "sub.required": {
         "ru": "🔒 Чтобы пользоваться ботом, сначала подпишись на канал {channel}.",
@@ -334,10 +416,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "Style enabled: {value}",
     },
     "menu.buy": {
-        "ru": "⭐ Купить запросы",
-        "uk": "⭐ Купити запити",
-        "be": "⭐ Купіць запыты",
-        "en": "⭐ Buy requests",
+        "ru": "💵 Пополнить баланс",
+        "uk": "💵 Поповнити баланс",
+        "be": "💵 Папоўніць баланс",
+        "en": "💵 Top up balance",
     },
     "menu.support": {
         "ru": "🆘 Поддержка",
@@ -358,7 +440,7 @@ TR: dict[str, dict[str, str]] = {
             "в токене <b>GRAM</b> (сеть TON) на кошелёк:\n\n"
             "<code>{wallet}</code>\n\n"
             "Важно: в кошельке выбери именно токен GRAM, а не TON. "
-            "Донат не начисляет запросы — это просто благодарность."
+            "Донат не пополняет внутренний баланс — это благодарность автору."
         ),
         "uk": (
             "💎 <b>Підтримати автора</b>\n\n"
@@ -366,7 +448,7 @@ TR: dict[str, dict[str, str]] = {
             "в токені <b>GRAM</b> (мережа TON) на гаманець:\n\n"
             "<code>{wallet}</code>\n\n"
             "Важливо: у гаманці вибери саме токен GRAM, а не TON. "
-            "Донат не нараховує запити — це просто подяка."
+            "Донат не поповнює внутрішній баланс — це подяка автору."
         ),
         "be": (
             "💎 <b>Падтрымаць аўтара</b>\n\n"
@@ -374,7 +456,7 @@ TR: dict[str, dict[str, str]] = {
             "ў токене <b>GRAM</b> (сетка TON) на кашалёк:\n\n"
             "<code>{wallet}</code>\n\n"
             "Важна: у кашальку выберы менавіта токен GRAM, а не TON. "
-            "Донат не налічвае запыты — гэта проста падзяка."
+            "Донат не папаўняе ўнутраны баланс — гэта падзяка аўтару."
         ),
         "en": (
             "💎 <b>Support the author</b>\n\n"
@@ -382,7 +464,7 @@ TR: dict[str, dict[str, str]] = {
             "in the <b>GRAM</b> token (TON network) to the wallet:\n\n"
             "<code>{wallet}</code>\n\n"
             "Important: in your wallet pick the GRAM token, not TON. "
-            "Donations do not add requests — it is just a thank-you."
+            "Donations do not top up your app balance; they support the author."
         ),
     },
     "donate.open": {
@@ -470,16 +552,16 @@ TR: dict[str, dict[str, str]] = {
         "en": "Open the bot chat",
     },
     "inline.limit_title": {
-        "ru": "🚫 Лимит на сегодня",
-        "uk": "🚫 Ліміт на сьогодні",
-        "be": "🚫 Ліміт на сёння",
-        "en": "🚫 Daily limit reached",
+        "ru": "💵 Недостаточно баланса",
+        "uk": "💵 Недостатньо балансу",
+        "be": "💵 Недастаткова балансу",
+        "en": "💵 Insufficient balance",
     },
     "inline.limit_text": {
-        "ru": "Бесплатные запросы на сегодня закончились. Открой бота — там бонус дня и пакеты запросов.",
-        "uk": "Безкоштовні запити на сьогодні закінчилися. Відкрий бота — там бонус дня й пакети запитів.",
-        "be": "Бясплатныя запыты на сёння скончыліся. Адкрый бота — там бонус дня і пакеты запытаў.",
-        "en": "Your free requests for today are used up. Open the bot for a daily bonus and request packs.",
+        "ru": "На балансе не хватает $0.01 для ответа ИИ. Открой бота: /bonus или /buy.",
+        "uk": "На балансі бракує $0.01 для відповіді ШІ. Відкрий бота: /bonus або /buy.",
+        "be": "На балансе не хапае $0.01 для адказу ШІ. Адкрый бота: /bonus або /buy.",
+        "en": "You need $0.01 in app credit for an AI answer. Open the bot: /bonus or /buy.",
     },
     "inline.limit_desc": {
         "ru": "Нажми «Открыть чат» ниже",
@@ -583,55 +665,55 @@ TR: dict[str, dict[str, str]] = {
         "ru": (
             "🎁 <b>Бонус получен: +{amount}</b>\n"
             "Серия: <b>{streak}</b> дн. подряд.\n"
-            "Осталось запросов: <b>{left}</b>\n\n"
+            "Баланс: <b>{balance}</b>\n\n"
             "<i>Заходи каждый день — бонус растёт до {top}.</i>"
         ),
         "uk": (
             "🎁 <b>Бонус отримано: +{amount}</b>\n"
             "Серія: <b>{streak}</b> дн. підряд.\n"
-            "Залишилось запитів: <b>{left}</b>\n\n"
+            "Баланс: <b>{balance}</b>\n\n"
             "<i>Заходь щодня — бонус зростає до {top}.</i>"
         ),
         "be": (
             "🎁 <b>Бонус атрыманы: +{amount}</b>\n"
             "Серыя: <b>{streak}</b> дз. запар.\n"
-            "Засталося запытаў: <b>{left}</b>\n\n"
+            "Баланс: <b>{balance}</b>\n\n"
             "<i>Заходзь штодня — бонус расце да {top}.</i>"
         ),
         "en": (
             "🎁 <b>Bonus claimed: +{amount}</b>\n"
             "Streak: <b>{streak}</b> day(s) in a row.\n"
-            "Requests left: <b>{left}</b>\n\n"
+            "Balance: <b>{balance}</b>\n\n"
             "<i>Come back every day — the bonus grows up to {top}.</i>"
         ),
     },
     "bonus.already": {
         "ru": (
             "🎁 Бонус дня уже получен.\n"
-            "Серия: <b>{streak}</b> дн. · осталось запросов: <b>{left}</b>\n\n"
+            "Серия: <b>{streak}</b> дн. · баланс: <b>{balance}</b>\n\n"
             "<i>Следующий бонус — завтра.</i>"
         ),
         "uk": (
             "🎁 Бонус дня вже отримано.\n"
-            "Серія: <b>{streak}</b> дн. · залишилось запитів: <b>{left}</b>\n\n"
+            "Серія: <b>{streak}</b> дн. · баланс: <b>{balance}</b>\n\n"
             "<i>Наступний бонус — завтра.</i>"
         ),
         "be": (
             "🎁 Бонус дня ўжо атрыманы.\n"
-            "Серыя: <b>{streak}</b> дз. · засталося запытаў: <b>{left}</b>\n\n"
+            "Серыя: <b>{streak}</b> дз. · баланс: <b>{balance}</b>\n\n"
             "<i>Наступны бонус — заўтра.</i>"
         ),
         "en": (
             "🎁 Today's bonus is already claimed.\n"
-            "Streak: <b>{streak}</b> day(s) · requests left: <b>{left}</b>\n\n"
+            "Streak: <b>{streak}</b> day(s) · balance: <b>{balance}</b>\n\n"
             "<i>Next bonus tomorrow.</i>"
         ),
     },
     "bonus.ok_short": {
-        "ru": "🎁 +{amount} запросов",
-        "uk": "🎁 +{amount} запитів",
-        "be": "🎁 +{amount} запытаў",
-        "en": "🎁 +{amount} requests",
+        "ru": "🎁 +{amount} на баланс",
+        "uk": "🎁 +{amount} на баланс",
+        "be": "🎁 +{amount} на баланс",
+        "en": "🎁 +{amount} app credit",
     },
     "bonus.already_short": {
         "ru": "Уже получен сегодня",
@@ -779,72 +861,6 @@ TR: dict[str, dict[str, str]] = {
         "be": "🎟 Промокод актывуецца ў асабістых. Напішы мне: @{username}",
         "en": "🎟 Promo codes are activated in private. Message me: @{username}",
     },
-    "promo.ok_requests": {
-        "ru": (
-            "🎉 Промокод <code>{code}</code> активирован!\n"
-            "Начислено запросов: <b>+{requests}</b>.\n"
-            "Твой запас бонусных запросов: <b>{balance}</b>."
-        ),
-        "uk": (
-            "🎉 Промокод <code>{code}</code> активовано!\n"
-            "Нараховано запитів: <b>+{requests}</b>.\n"
-            "Твій запас бонусних запитів: <b>{balance}</b>."
-        ),
-        "be": (
-            "🎉 Промокод <code>{code}</code> актываваны!\n"
-            "Налічана запытаў: <b>+{requests}</b>.\n"
-            "Твой запас бонусных запытаў: <b>{balance}</b>."
-        ),
-        "en": (
-            "🎉 Promo code <code>{code}</code> activated!\n"
-            "Requests added: <b>+{requests}</b>.\n"
-            "Your bonus requests: <b>{balance}</b>."
-        ),
-    },
-    "promo.ok_images": {
-        "ru": (
-            "🎉 Промокод <code>{code}</code> активирован!\n"
-            "Начислено генераций картинок: <b>+{images}</b>.\n"
-            "Твой запас генераций: <b>{image_balance}</b>."
-        ),
-        "uk": (
-            "🎉 Промокод <code>{code}</code> активовано!\n"
-            "Нараховано генерацій зображень: <b>+{images}</b>.\n"
-            "Твій запас генерацій: <b>{image_balance}</b>."
-        ),
-        "be": (
-            "🎉 Промокод <code>{code}</code> актываваны!\n"
-            "Налічана генерацый малюнкаў: <b>+{images}</b>.\n"
-            "Твой запас генерацый: <b>{image_balance}</b>."
-        ),
-        "en": (
-            "🎉 Promo code <code>{code}</code> activated!\n"
-            "Image generations added: <b>+{images}</b>.\n"
-            "Your image credits: <b>{image_balance}</b>."
-        ),
-    },
-    "promo.ok_both": {
-        "ru": (
-            "🎉 Промокод <code>{code}</code> активирован!\n"
-            "Начислено: <b>+{requests}</b> запросов и <b>+{images}</b> генераций картинок.\n"
-            "Твой запас: <b>{balance}</b> запросов · <b>{image_balance}</b> генераций."
-        ),
-        "uk": (
-            "🎉 Промокод <code>{code}</code> активовано!\n"
-            "Нараховано: <b>+{requests}</b> запитів і <b>+{images}</b> генерацій зображень.\n"
-            "Твій запас: <b>{balance}</b> запитів · <b>{image_balance}</b> генерацій."
-        ),
-        "be": (
-            "🎉 Промокод <code>{code}</code> актываваны!\n"
-            "Налічана: <b>+{requests}</b> запытаў і <b>+{images}</b> генерацый малюнкаў.\n"
-            "Твой запас: <b>{balance}</b> запытаў · <b>{image_balance}</b> генерацый."
-        ),
-        "en": (
-            "🎉 Promo code <code>{code}</code> activated!\n"
-            "Added: <b>+{requests}</b> requests and <b>+{images}</b> image generations.\n"
-            "Your balance: <b>{balance}</b> requests · <b>{image_balance}</b> generations."
-        ),
-    },
     "promo.not_found": {
         "ru": "❌ Такого промокода нет. Проверь написание и попробуй снова.",
         "uk": "❌ Такого промокоду немає. Перевір написання і спробуй ще раз.",
@@ -879,29 +895,29 @@ TR: dict[str, dict[str, str]] = {
         "ru": (
             "👥 <b>Приглашай друзей</b>\n\n"
             "Твоя ссылка:\n<code>{link}</code>\n\n"
-            "За каждого нового друга: тебе <b>+{reward}</b>, другу <b>+{friend}</b> запросов.\n"
-            "Уже приглашено: <b>{count}</b> · твои бонусные запросы: <b>{bonus}</b>\n\n"
+            "За каждого нового друга: тебе <b>+{reward}</b>, другу <b>+{friend}</b> на баланс.\n"
+            "Уже приглашено: <b>{count}</b> · баланс: <b>{balance}</b>\n\n"
             "<i>Ссылка работает только для новых пользователей.</i>"
         ),
         "uk": (
             "👥 <b>Запрошуй друзів</b>\n\n"
             "Твоє посилання:\n<code>{link}</code>\n\n"
-            "За кожного нового друга: тобі <b>+{reward}</b>, другу <b>+{friend}</b> запитів.\n"
-            "Уже запрошено: <b>{count}</b> · твої бонусні запити: <b>{bonus}</b>\n\n"
+            "За кожного нового друга: тобі <b>+{reward}</b>, другу <b>+{friend}</b> на баланс.\n"
+            "Уже запрошено: <b>{count}</b> · баланс: <b>{balance}</b>\n\n"
             "<i>Посилання працює лише для нових користувачів.</i>"
         ),
         "be": (
             "👥 <b>Запрашай сяброў</b>\n\n"
-            "Тваё спасылка:\n<code>{link}</code>\n\n"
-            "За кожнага новага сябра: табе <b>+{reward}</b>, сябру <b>+{friend}</b> запытаў.\n"
-            "Ужо запрошана: <b>{count}</b> · твае бонусныя запыты: <b>{bonus}</b>\n\n"
+            "Твая спасылка:\n<code>{link}</code>\n\n"
+            "За кожнага новага сябра: табе <b>+{reward}</b>, сябру <b>+{friend}</b> на баланс.\n"
+            "Ужо запрошана: <b>{count}</b> · баланс: <b>{balance}</b>\n\n"
             "<i>Спасылка працуе толькі для новых карыстальнікаў.</i>"
         ),
         "en": (
             "👥 <b>Invite friends</b>\n\n"
             "Your link:\n<code>{link}</code>\n\n"
-            "For each new friend: you get <b>+{reward}</b>, your friend gets <b>+{friend}</b> requests.\n"
-            "Invited so far: <b>{count}</b> · your bonus requests: <b>{bonus}</b>\n\n"
+            "For each new friend: you get <b>+{reward}</b>, your friend gets <b>+{friend}</b> app credit.\n"
+            "Invited so far: <b>{count}</b> · balance: <b>{balance}</b>\n\n"
             "<i>The link works only for new users.</i>"
         ),
     },
@@ -920,26 +936,26 @@ TR: dict[str, dict[str, str]] = {
     "invite.joined": {
         "ru": (
             "👥 По твоей ссылке пришёл новый пользователь: <b>{name}</b>.\n"
-            "Начислено +{amount} запросов. Всего приглашено: <b>{count}</b>."
+            "На баланс начислено +{amount}. Всего приглашено: <b>{count}</b>."
         ),
         "uk": (
             "👥 За твоїм посиланням прийшов новий користувач: <b>{name}</b>.\n"
-            "Нараховано +{amount} запитів. Усього запрошено: <b>{count}</b>."
+            "На баланс нараховано +{amount}. Усього запрошено: <b>{count}</b>."
         ),
         "be": (
             "👥 Па тваёй спасылцы прыйшоў новы карыстальнік: <b>{name}</b>.\n"
-            "Налічана +{amount} запытаў. Усяго запрошана: <b>{count}</b>."
+            "На баланс налічана +{amount}. Усяго запрошана: <b>{count}</b>."
         ),
         "en": (
             "👥 A new user joined through your link: <b>{name}</b>.\n"
-            "You got +{amount} requests. Total invited: <b>{count}</b>."
+            "You got +{amount} app credit. Total invited: <b>{count}</b>."
         ),
     },
     "invite.welcome": {
-        "ru": "🎁 Тебе начислили <b>+{amount}</b> запросов за приглашение от друга.\n\nПриятной учёбы!",
-        "uk": "🎁 Тобі нараховано <b>+{amount}</b> запитів за запрошення від друга.\n\nПриємного навчання!",
-        "be": "🎁 Табе налічана <b>+{amount}</b> запытаў за запрашэнне ад сябра.\n\nПрыемнай вучобы!",
-        "en": "🎁 You got <b>+{amount}</b> requests for joining through a friend's invite.\n\nHappy studying!",
+        "ru": "🎁 На баланс начислено <b>+{amount}</b> за приглашение от друга.",
+        "uk": "🎁 На баланс нараховано <b>+{amount}</b> за запрошення від друга.",
+        "be": "🎁 На баланс налічана <b>+{amount}</b> за запрашэнне ад сябра.",
+        "en": "🎁 You got <b>+{amount}</b> app credit for joining through a friend's invite.",
     },
     "invite.private": {
         "ru": "👥 Приглашения работают в личке. Напиши мне: @{username}",
@@ -979,10 +995,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "🚀 The dashboard opens in private. Message me: @{username}",
     },
     "pay.disabled": {
-        "ru": "Пополнение сейчас отключено. Лимит обновится в полночь по UTC.",
-        "uk": "Поповнення зараз вимкнене. Ліміт оновиться опівночі за UTC.",
-        "be": "Папаўненне зараз выключана. Ліміт абновіцца апоўначы па UTC.",
-        "en": "Top-ups are disabled right now. The limit resets at midnight UTC.",
+        "ru": "Пополнение сейчас отключено. Посмотреть баланс — /me, получить бонус — /bonus.",
+        "uk": "Поповнення зараз вимкнене. Переглянути баланс — /me, отримати бонус — /bonus.",
+        "be": "Папаўненне зараз выключана. Паглядзець баланс — /me, атрымаць бонус — /bonus.",
+        "en": "Top-ups are disabled right now. Check your balance with /me or claim /bonus.",
     },
     "menu.title": {
         "ru": "☰ <b>Меню</b>\n\nВыбери, что нужно — или просто напиши вопрос.",
@@ -995,45 +1011,41 @@ TR: dict[str, dict[str, str]] = {
         "ru": (
             "🧠 <b>Выбор модели ИИ</b>\n\n"
             "Сейчас отвечает: <b>{current}</b>\n\n"
-            "Бесплатная модель доступна всем. Платные открываются один раз за звёзды "
-            "и остаются у тебя навсегда — доплат за запросы нет. Цена — за силу: "
-            "чем мощнее модель, тем дороже, максимум 5 ⭐.\n\n"
+            "Базовая модель открыта всем. Остальные открываются разово за Stars. "
+            "Каждый ответ любой модели стоит $0.01 с внутреннего баланса.\n\n"
             "Если модель недоступна, бот сам переключится на запасную. "
             "На фото и картинки это не влияет."
         ),
         "uk": (
             "🧠 <b>Вибір моделі ШІ</b>\n\n"
             "Зараз відповідає: <b>{current}</b>\n\n"
-            "Безкоштовна модель доступна всім. Платні відкриваються один раз за зірки "
-            "й залишаються у тебе назавжди — доплат за запити немає. Ціна — за силу: "
-            "чим потужніша модель, тим дорожча, максимум 5 ⭐.\n\n"
+            "Базова модель відкрита всім. Інші відкриваються разово за Stars. "
+            "Кожна відповідь будь-якої моделі коштує $0.01 із внутрішнього балансу.\n\n"
             "Якщо модель недоступна, бот сам переключиться на запасну. "
             "На фото й картинки це не впливає."
         ),
         "be": (
             "🧠 <b>Выбар мадэлі ШІ</b>\n\n"
             "Зараз адказвае: <b>{current}</b>\n\n"
-            "Бясплатная мадэль даступная ўсім. Платныя адкрываюцца адзін раз за зоркі "
-            "і застаюцца ў цябе назаўжды — даплат за запыты няма. Цана — за сілу: "
-            "чым магутнейшая мадэль, тым даражэй, максімум 5 ⭐.\n\n"
+            "Базавая мадэль адкрыта ўсім. Астатнія адкрываюцца разава за Stars. "
+            "Кожны адказ любой мадэлі каштуе $0.01 з унутранага балансу.\n\n"
             "Калі мадэль недаступная, бот сам пераключыцца на запасную. "
             "На фота і малюнкі гэта не ўплывае."
         ),
         "en": (
             "🧠 <b>Choose an AI model</b>\n\n"
             "Currently answering: <b>{current}</b>\n\n"
-            "The free model is available to everyone. Paid models are unlocked once "
-            "with Stars and stay yours forever — no per-request charges. Price follows "
-            "power: the stronger the model, the higher the price, up to 5 ⭐.\n\n"
+            "The base model is unlocked for everyone. Other models have a one-time Stars unlock. "
+            "Every AI answer on any model costs $0.01 from your app balance.\n\n"
             "If a model is unavailable, the bot switches to a backup automatically. "
             "Photos and images are not affected."
         ),
     },
     "model.free": {
-        "ru": "бесплатно",
-        "uk": "безкоштовно",
-        "be": "бясплатна",
-        "en": "free",
+        "ru": "без платы за доступ",
+        "uk": "без плати за доступ",
+        "be": "без платы за доступ",
+        "en": "no unlock fee",
     },
     "model.price": {
         "ru": "{stars} ⭐",
@@ -1091,10 +1103,10 @@ TR: dict[str, dict[str, str]] = {
     },
     "btn.back": {"ru": "⬅️ Назад", "uk": "⬅️ Назад", "be": "⬅️ Назад", "en": "⬅️ Back"},
     "btn.buy": {
-        "ru": "⭐ Запросы и подписка",
-        "uk": "⭐ Запити й підписка",
-        "be": "⭐ Запыты і падпіска",
-        "en": "⭐ Requests & plans",
+        "ru": "💵 Пополнить баланс",
+        "uk": "💵 Поповнити баланс",
+        "be": "💵 Папоўніць баланс",
+        "en": "💵 Top up balance",
     },
     "btn.support": {
         "ru": "🆘 Поддержка",
@@ -1190,7 +1202,7 @@ TR: dict[str, dict[str, str]] = {
             "Команды:\n"
             "/ai — задать вопрос явно (в группе тоже работает)\n"
             "/reset — очистить контекст диалога\n"
-            "/me — твой ID и остаток лимита\n"
+            "/me — твой ID и внутренний баланс\n"
             "/support — поддержка и обращения\n"
             "/rules — правила чата\n"
             "/help — справка\n\n"
@@ -1199,7 +1211,7 @@ TR: dict[str, dict[str, str]] = {
             "Команди:\n"
             "/ai — поставити питання явно (у групі теж працює)\n"
             "/reset — очистити контекст діалогу\n"
-            "/me — твій ID і залишок ліміту\n"
+            "/me — твій ID і внутрішній баланс\n"
             "/support — підтримка та звернення\n"
             "/rules — правила чату\n"
             "/help — довідка\n\n"
@@ -1208,7 +1220,7 @@ TR: dict[str, dict[str, str]] = {
             "Каманды:\n"
             "/ai — задаць пытанне яўна (у групе таксама працуе)\n"
             "/reset — ачысціць кантэкст дыялогу\n"
-            "/me — твой ID і рэшта ліміту\n"
+            "/me — твой ID і ўнутраны баланс\n"
             "/support — падтрымка і звароты\n"
             "/rules — правілы чату\n"
             "/help — даведка\n\n"
@@ -1217,29 +1229,11 @@ TR: dict[str, dict[str, str]] = {
             "Commands:\n"
             "/ai — ask explicitly (works in groups too)\n"
             "/reset — clear the dialog context\n"
-            "/me — your ID and remaining limit\n"
+            "/me — your ID and app balance\n"
             "/support — support and requests\n"
             "/rules — chat rules\n"
             "/help — help\n\n"
         ),
-    },
-    "start.limit_unlimited": {
-        "ru": "Твой лимит: <b>без ограничений</b>.",
-        "uk": "Твій ліміт: <b>без обмежень</b>.",
-        "be": "Твой ліміт: <b>без абмежаванняў</b>.",
-        "en": "Your limit: <b>unlimited</b>.",
-    },
-    "start.limit_daily": {
-        "ru": "Твой лимит: <b>{limit} сообщений в день</b>.",
-        "uk": "Твій ліміт: <b>{limit} повідомлень на день</b>.",
-        "be": "Твой ліміт: <b>{limit} паведамленняў у дзень</b>.",
-        "en": "Your limit: <b>{limit} messages per day</b>.",
-    },
-    "start.limit_staff": {
-        "ru": "Твой лимит: <b>без ограничений</b> (роль: {role}).",
-        "uk": "Твій ліміт: <b>без обмежень</b> (роль: {role}).",
-        "be": "Твой ліміт: <b>без абмежаванняў</b> (роля: {role}).",
-        "en": "Your limit: <b>unlimited</b> (role: {role}).",
     },
     "start.admin_extra": {
         "ru": "\n\n🛠 Твоя роль: {role}. Панель управления: /admin",
@@ -1384,10 +1378,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "⚠️ {message}",
     },
     "err.ai_timeout": {
-        "ru": "⚠️ ИИ долго не отвечает. Попробуй ещё раз через минуту — запрос возвращён.",
-        "uk": "⚠️ ШІ довго не відповідає. Спробуй ще через хвилину — запит повернуто.",
-        "be": "⚠️ ІІ доўга не адказвае. Паспрабуй яшчэ праз хвіліну — запыт вернуты.",
-        "en": "⚠️ The AI is taking too long. Try again in a minute — the request was refunded.",
+        "ru": "⚠️ ИИ долго не отвечает. Попробуй через минуту — списание возвращается на баланс.",
+        "uk": "⚠️ ШІ довго не відповідає. Спробуй за хвилину — списання повертається на баланс.",
+        "be": "⚠️ ШІ доўга не адказвае. Паспрабуй праз хвіліну — спісанне вяртаецца на баланс.",
+        "en": "⚠️ The AI is taking too long. Try again in a minute; the charge is being refunded.",
     },
     "chat.greeting": {
         "ru": "👋 Привет! Чем помочь — задание, вопрос или просто поболтать?",
@@ -1420,56 +1414,52 @@ TR: dict[str, dict[str, str]] = {
         "en": "The question was trimmed to {limit} characters.",
     },
     "limit.exhausted": {
-        "ru": (
-            "Дневной лимит — <b>{limit}</b> сообщений — исчерпан.\n"
-            "Лимит обнулится в полночь по UTC."
-        ),
-        "uk": (
-            "Денний ліміт — <b>{limit}</b> повідомлень — вичерпано.\n"
-            "Ліміт обнулиться опівночі за UTC."
-        ),
-        "be": (
-            "Дзённы ліміт — <b>{limit}</b> паведамленняў — вычарпаны.\n"
-            "Ліміт абнуліцца апоўначы па UTC."
-        ),
-        "en": (
-            "The daily limit of <b>{limit}</b> messages is used up.\n"
-            "It resets at midnight UTC."
-        ),
+        "ru": "💵 Недостаточно баланса: <b>{balance}</b>. Нужно <b>{cost}</b>.\nПолучить бонус — /bonus.",
+        "uk": "💵 Недостатньо балансу: <b>{balance}</b>. Потрібно <b>{cost}</b>.\nОтримати бонус — /bonus.",
+        "be": "💵 Недастаткова балансу: <b>{balance}</b>. Патрэбна <b>{cost}</b>.\nАтрымаць бонус — /bonus.",
+        "en": "💵 Insufficient balance: <b>{balance}</b>. You need <b>{cost}</b>.\nClaim a bonus: /bonus.",
     },
     "limit.buy_hint": {
-        "ru": "\n\nМожно купить дополнительные запросы: /buy",
-        "uk": "\n\nМожна купити додаткові запити: /buy",
-        "be": "\n\nМожна купіць дадатковыя запыты: /buy",
-        "en": "\n\nYou can buy extra requests: /buy",
+        "ru": "\n\nПополнить внутренний баланс: /buy",
+        "uk": "\n\nПоповнити внутрішній баланс: /buy",
+        "be": "\n\nПапоўніць унутраны баланс: /buy",
+        "en": "\n\nTop up your app balance: /buy",
     },
     # --------------------------------------------------------------------------- /me, /check
     "me.body": {
         "ru": (
             "🪪 ID: <code>{user_id}</code>\n{role_line}{sub_line}"
-            "💬 Лимит на сегодня: {limit}\n"
-            "⭐ Бонусные запросы: <b>{bonus}</b>\n"
+            "💵 Баланс: <b>{balance}</b>\n"
+            "Расход: {spent_today} сегодня · {spent} всего\n"
+            "Ответ ИИ: {text_cost} · картинка: {image_cost}\n"
+            "💬 Запросов: {used} сегодня · {total} всего\n"
             "🎨 Стиль: {style}\n"
             "🧠 Модель: {model}{note}"
         ),
         "uk": (
             "🪪 ID: <code>{user_id}</code>\n{role_line}{sub_line}"
-            "💬 Ліміт на сьогодні: {limit}\n"
-            "⭐ Бонусні запити: <b>{bonus}</b>\n"
+            "💵 Баланс: <b>{balance}</b>\n"
+            "Витрати: {spent_today} сьогодні · {spent} усього\n"
+            "Відповідь ШІ: {text_cost} · картинка: {image_cost}\n"
+            "💬 Запитів: {used} сьогодні · {total} усього\n"
             "🎨 Стиль: {style}\n"
             "🧠 Модель: {model}{note}"
         ),
         "be": (
             "🪪 ID: <code>{user_id}</code>\n{role_line}{sub_line}"
-            "💬 Ліміт на сёння: {limit}\n"
-            "⭐ Бонусныя запыты: <b>{bonus}</b>\n"
+            "💵 Баланс: <b>{balance}</b>\n"
+            "Выдаткі: {spent_today} сёння · {spent} усяго\n"
+            "Адказ ШІ: {text_cost} · малюнак: {image_cost}\n"
+            "💬 Запытаў: {used} сёння · {total} усяго\n"
             "🎨 Стыль: {style}\n"
             "🧠 Мадэль: {model}{note}"
         ),
         "en": (
             "🪪 ID: <code>{user_id}</code>\n{role_line}{sub_line}"
-            "💬 Today's limit: {limit}\n"
-            "⭐ Bonus requests: <b>{bonus}</b>\n"
+            "💵 Balance: <b>{balance}</b>\n"
+            "Spent: {spent_today} today · {spent} total\n"
+            "AI answer: {text_cost} · image: {image_cost}\n"
+            "💬 Requests: {used} today · {total} total\n"
             "🎨 Style: {style}\n"
             "🧠 Model: {model}{note}"
         ),
@@ -1497,24 +1487,6 @@ TR: dict[str, dict[str, str]] = {
         "uk": "\n🚫 Доступ закрито адміністратором.",
         "be": "\n🚫 Доступ зачынены адміністратарам.",
         "en": "\n🚫 Access blocked by an admin.",
-    },
-    "me.limit_staff": {
-        "ru": "∞ ({role})",
-        "uk": "∞ ({role})",
-        "be": "∞ ({role})",
-        "en": "∞ ({role})",
-    },
-    "me.limit_left": {
-        "ru": "осталось {left} из {total}",
-        "uk": "залишилось {left} з {total}",
-        "be": "засталося {left} з {total}",
-        "en": "{left} of {total} left",
-    },
-    "me.limit_unlimited": {
-        "ru": "без ограничений",
-        "uk": "без обмежень",
-        "be": "без абмежаванняў",
-        "en": "unlimited",
     },
     "check.hint": {
         "ru": (
@@ -1794,10 +1766,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "🎨 Drawing… This usually takes 10–40 seconds.",
     },
     "img.done": {
-        "ru": "🖼 <b>Готово</b>\n<i>{prompt}</i>",
-        "uk": "🖼 <b>Готово</b>\n<i>{prompt}</i>",
-        "be": "🖼 <b>Гатовa</b>\n<i>{prompt}</i>",
-        "en": "🖼 <b>Done</b>\n<i>{prompt}</i>",
+        "ru": "🖼 <b>Готово</b> · списано {cost}\n<i>{prompt}</i>",
+        "uk": "🖼 <b>Готово</b> · списано {cost}\n<i>{prompt}</i>",
+        "be": "🖼 <b>Гатова</b> · спісана {cost}\n<i>{prompt}</i>",
+        "en": "🖼 <b>Done</b> · charged {cost}\n<i>{prompt}</i>",
     },
     "img.more": {
         "ru": "🖼 Ещё вариант",
@@ -1816,28 +1788,6 @@ TR: dict[str, dict[str, str]] = {
         "uk": "Малюю ще варіант…",
         "be": "Малюю яшчэ варыянт…",
         "en": "Drawing one more…",
-    },
-    "img.quota_exhausted": {
-        "ru": (
-            "🖼 <b>Лимит картинок на сегодня исчерпан</b>\n\n"
-            "Бесплатных генераций в день: <b>{limit}</b>.\n"
-            "Попроси администратора выдать ещё генерации — или вернись завтра."
-        ),
-        "uk": (
-            "🖼 <b>Ліміт картинок на сьогодні вичерпано</b>\n\n"
-            "Безкоштовних генерацій на день: <b>{limit}</b>.\n"
-            "Попроси адміністратора видати ще генерації — або повернися завтра."
-        ),
-        "be": (
-            "🖼 <b>Ліміт малюнкаў на сёння вычарпаны</b>\n\n"
-            "Бясплатных генерацый у дзень: <b>{limit}</b>.\n"
-            "Папрасі адміністратара выдаць яшчэ генерацыі — або вярніся заўтра."
-        ),
-        "en": (
-            "🖼 <b>Daily image limit reached</b>\n\n"
-            "Free generations per day: <b>{limit}</b>.\n"
-            "Ask an admin for more generations, or come back tomorrow."
-        ),
     },
     "img.not_configured": {
         "ru": (
@@ -1867,58 +1817,42 @@ TR: dict[str, dict[str, str]] = {
         "en": "⚠️ Couldn't generate the image. Try another prompt or later.",
     },
     "img.rate_limited": {
-        "ru": "⏳ Бесплатная генерация — одна картинка за раз. Попробуй через {seconds} с.",
-        "uk": "⏳ Безкоштовна генерація — одна картинка за раз. Спробуй через {seconds} с.",
-        "be": "⏳ Бясплатная генерацыя — адна карцінка за раз. Паспрабуй праз {seconds} с.",
-        "en": "⏳ Free generation allows one image at a time. Try again in {seconds} s.",
+        "ru": "⏳ Сервис картинок занят. Попробуй через {seconds} с. Списание возвращается на баланс.",
+        "uk": "⏳ Сервіс картинок зайнятий. Спробуй за {seconds} с. Списання повертається на баланс.",
+        "be": "⏳ Сэрвіс малюнкаў заняты. Паспрабуй праз {seconds} с. Спісанне вяртаецца на баланс.",
+        "en": "⏳ The image service is busy. Try again in {seconds} s. The charge is being refunded.",
     },
     "img.no_credits": {
-        "ru": (
-            "💳 У сервиса картинок закончились кредиты.\n"
-            "Бесплатная генерация продолжает работать, а для Gemini "
-            "администратору нужно пополнить баланс провайдера."
-        ),
-        "uk": (
-            "💳 У сервісу картинок закінчилися кредити.\n"
-            "Безкоштовна генерація продовжує працювати, а для Gemini "
-            "адміністратору треба поповнити баланс провайдера."
-        ),
-        "be": (
-            "💳 У сэрвіса карцінак скончыліся крэдыты.\n"
-            "Бясплатная генерацыя працягвае працаваць, а для Gemini "
-            "адміністратару трэба папоўніць баланс правайдэра."
-        ),
-        "en": (
-            "💳 The image service is out of credits.\n"
-            "Free generation keeps working; for Gemini the admin needs "
-            "to top up the provider balance."
-        ),
+        "ru": "⚠️ Генерация картинок временно недоступна. Списание возвращается на баланс. Попробуй позже.",
+        "uk": "⚠️ Генерація картинок тимчасово недоступна. Списання повертається на баланс. Спробуй пізніше.",
+        "be": "⚠️ Генерацыя малюнкаў часова недаступная. Спісанне вяртаецца на баланс. Паспрабуй пазней.",
+        "en": "⚠️ Image generation is temporarily unavailable. The charge is being refunded. Try again later.",
     },
     "img.edit_hint": {
         "ru": (
             "🖌 Пришли фото с подписью, что изменить.\n"
-            "Бесплатно работают базовые правки: «сделай чёрно-белым», «размой», "
+            "Редактирование стоит $0.10 с баланса. Базовые правки: «сделай чёрно-белым», «размой», "
             "«поверни на 90», «отзеркаль», «увеличь», «добавь резкости».\n"
             "AI-правки вроде «замени фон на закат» — при подключённом "
             "IMAGE_PROVIDER=gemini или openai."
         ),
         "uk": (
             "🖌 Надішли фото з підписом, що змінити.\n"
-            "Безкоштовно працюють базові правки: «зроби чорно-білим», «розмий», "
+            "Редагування коштує $0.10 із балансу. Базові правки: «зроби чорно-білим», «розмий», "
             "«поверни на 90», «віддзеркаль», «збільш», «додай різкості».\n"
             "AI-правки на кшталт «заміни фон на захід сонця» — з "
             "IMAGE_PROVIDER=gemini або openai."
         ),
         "be": (
             "🖌 Дашлі фота з подпісам, што змяніць.\n"
-            "Бясплатна працуюць базавыя праўкі: «зрабі чорна-белым», «размый», "
+            "Рэдагаванне каштуе $0.10 з балансу. Базавыя праўкі: «зрабі чорна-белым», «размый», "
             "«павярні на 90», «адлюструй», «павяліч», «дадай рэзкасці».\n"
             "AI-праўкі накшталт «змяні фон на захад сонца» — з "
             "IMAGE_PROVIDER=gemini або openai."
         ),
         "en": (
             "🖌 Send a photo captioned with the change.\n"
-            "Free basic edits: \u201cmake it black and white\u201d, \u201cblur\u201d, "
+            "Editing costs $0.10 from your balance. Basic edits: \u201cmake it black and white\u201d, \u201cblur\u201d, "
             "\u201crotate 90\u201d, \u201cmirror\u201d, \u201cenlarge\u201d, \u201csharpen\u201d.\n"
             "AI edits like \u201cchange the background to a sunset\u201d need "
             "IMAGE_PROVIDER=gemini or openai."
@@ -1926,28 +1860,28 @@ TR: dict[str, dict[str, str]] = {
     },
     "img.edit_unsupported": {
         "ru": (
-            "🖌 Такую правку бесплатный режим не умеет.\n"
+            "🖌 Такая правка недоступна. Списание возвращается на баланс.\n"
             "Он понимает: чёрно-белое, сепия, негатив, размытие, резкость, "
             "яркость, контраст, поворот, отражение, обрезку и размер.\n"
             "Для AI-правок («замени фон») подключите IMAGE_PROVIDER=gemini "
             "или openai с ключом."
         ),
         "uk": (
-            "🖌 Таку правку безкоштовний режим не вміє.\n"
+            "🖌 Така правка недоступна. Списання повертається на баланс.\n"
             "Він розуміє: чорно-біле, сепія, негатив, розмиття, різкість, "
             "яскравість, контраст, поворот, відображення, обрізання й розмір.\n"
             "Для AI-правок («заміни фон») підключіть IMAGE_PROVIDER=gemini "
             "або openai з ключем."
         ),
         "be": (
-            "🖌 Такую праўку бясплатны рэжым не ўмее.\n"
+            "🖌 Такая праўка недаступная. Спісанне вяртаецца на баланс.\n"
             "Ён разумее: чорна-белае, сепія, негатыў, размыццё, рэзкасць, "
             "яркасць, кантраст, паварот, адлюстраванне, абрэзку і памер.\n"
             "Для AI-правак («змяні фон») падключыце IMAGE_PROVIDER=gemini "
             "або openai з ключом."
         ),
         "en": (
-            "🖌 The free mode can't do that edit.\n"
+            "🖌 This edit is unavailable. The charge is being refunded.\n"
             "It supports: black and white, sepia, negative, blur, sharpen, "
             "brightness, contrast, rotate, mirror, crop and resize.\n"
             "For AI edits (\u201cchange the background\u201d) set "
@@ -3134,10 +3068,10 @@ TR: dict[str, dict[str, str]] = {
         "en": "📝 The list already has {limit} items. Remove one: <code>/todo done 1</code>",
     },
     "stats.body": {
-        "ru": "📈 <b>Моя статистика</b>\n\n💬 Сегодня: <b>{used}</b> · всего: <b>{total}</b>\n⭐ Осталось запросов: <b>{left}</b> (бонусных: <b>{bonus}</b>)\n🔥 Серия бонусов: <b>{streak}</b> дн.\n👥 Приглашено друзей: <b>{invites}</b>\n🖌 Бонусных генераций картинок: <b>{images}</b>",
-        "uk": "📈 <b>Моя статистика</b>\n\n💬 Сьогодні: <b>{used}</b> · усього: <b>{total}</b>\n⭐ Залишилось запитів: <b>{left}</b> (бонусних: <b>{bonus}</b>)\n🔥 Серія бонусів: <b>{streak}</b> дн.\n👥 Запрошено друзів: <b>{invites}</b>\n🖌 Бонусних генерацій картинок: <b>{images}</b>",
-        "be": "📈 <b>Мая статыстыка</b>\n\n💬 Сёння: <b>{used}</b> · усяго: <b>{total}</b>\n⭐ Засталося запытаў: <b>{left}</b> (бонусных: <b>{bonus}</b>)\n🔥 Серыя бонусаў: <b>{streak}</b> дз.\n👥 Запрошана сяброў: <b>{invites}</b>\n🖌 Бонусных генерацый малюнкаў: <b>{images}</b>",
-        "en": "📈 <b>My stats</b>\n\n💬 Today: <b>{used}</b> · total: <b>{total}</b>\n⭐ Requests left: <b>{left}</b> (bonus: <b>{bonus}</b>)\n🔥 Bonus streak: <b>{streak}</b> day(s)\n👥 Friends invited: <b>{invites}</b>\n🖌 Bonus image generations: <b>{images}</b>",
+        "ru": "📈 <b>Моя статистика</b>\n\n💵 Баланс: <b>{balance}</b>\nРасход: {spent_today} сегодня · {spent} всего\nОтвет ИИ: {text_cost} · картинка: {image_cost}\n💬 Запросов: {used} сегодня · {total} всего\n🔥 Серия бонусов: {streak} дн.\n👥 Приглашено: {invites}",
+        "uk": "📈 <b>Моя статистика</b>\n\n💵 Баланс: <b>{balance}</b>\nВитрати: {spent_today} сьогодні · {spent} усього\nВідповідь ШІ: {text_cost} · картинка: {image_cost}\n💬 Запитів: {used} сьогодні · {total} усього\n🔥 Серія бонусів: {streak} дн.\n👥 Запрошено: {invites}",
+        "be": "📈 <b>Мая статыстыка</b>\n\n💵 Баланс: <b>{balance}</b>\nВыдаткі: {spent_today} сёння · {spent} усяго\nАдказ ШІ: {text_cost} · малюнак: {image_cost}\n💬 Запытаў: {used} сёння · {total} усяго\n🔥 Серыя бонусаў: {streak} дз.\n👥 Запрошана: {invites}",
+        "en": "📈 <b>My stats</b>\n\n💵 Balance: <b>{balance}</b>\nSpent: {spent_today} today · {spent} total\nAI answer: {text_cost} · image: {image_cost}\n💬 Requests: {used} today · {total} total\n🔥 Bonus streak: {streak} day(s)\n👥 Invited: {invites}",
     },
     "tool.private": {
         "ru": "🔒 Эта команда работает в личке. Напиши мне: @{username}",
@@ -3578,6 +3512,9 @@ def t(language: str | None, key: str, **kwargs: object) -> str:
     code = normalize_lang(language)
     variants = TR.get(key, {})
     text = variants.get(code) or variants.get("ru") or key
+    # Гейт подписки и growth передают старые единицы награды, как и настройки.
+    if key in {"invite.welcome", "invite.joined"} and isinstance(kwargs.get("amount"), int):
+        kwargs["amount"] = format_usd(kwargs["amount"] * REQUEST_CREDIT_CENTS)
     if kwargs:
         try:
             text = text.format(**kwargs)

@@ -397,7 +397,8 @@ def humanize_answer(text: str, *, code: bool = False) -> str:
         urls[token] = value
         return token + suffix
 
-    text = re.sub(r"https?://[^\s<>\"`]+", protect_url, text)
+    # Две денежные суммы в строке не являются парой LaTeX-разделителей.
+    text = re.sub(r"https?://[^\s<>\"`]+|(?<![\w\\])-?\$\d+\.\d{2}(?![\d$])", protect_url, text)
 
     text = re.sub(r"\$\$(.+?)\$\$", r"\1", text, flags=re.S)
     text = re.sub(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)", r"\1", text)

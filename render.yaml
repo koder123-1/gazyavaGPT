@@ -60,13 +60,14 @@ services:
         value: gazyavaGPT
       - key: DEFAULT_LANG
         value: ru
-      - key: DAILY_LIMIT
-        value: "30"
+      # Внутренний USD-баланс заменяет дневную квоту: $50 один раз,
+      # текст $0.01, картинка $0.10. Цены определены в billing.py.
       - key: MAX_CONTEXT
         value: "12"
       - key: PAYMENTS_ENABLED
         value: "1"
       - key: STAR_PACKAGES
+        # В старом формате числа теперь задают центы: 50 = $0.50.
         value: "50:3,150:8,300:14"
       - key: STAR_RATE
         value: "10"

@@ -39,6 +39,15 @@ import reminders
 import share
 import styles as style_catalog
 import toolbox
+from billing import (
+    IMAGE_COST_CENTS,
+    IMAGE_CREDIT_CENTS,
+    INITIAL_BALANCE_CENTS,
+    REQUEST_CREDIT_CENTS,
+    TEXT_COST_CENTS,
+    format_usd,
+    parse_usd,
+)
 from config import (
     DEFAULT_MODELS,
     PROVIDER_LABELS,
@@ -46,12 +55,13 @@ from config import (
     normalize_providers,
     provider_key_state,
 )
-from i18n import LANGS, normalize_lang
+from i18n import LANGS, normalize_lang, t
 from roles import (
     ASSIGNABLE,
     RANKS,
     ROLE_ADMIN,
     ROLE_HEAD_ADMIN,
+    ROLE_OWNER,
     ROLE_SUPPORT,
     can_assign,
     can_manage_roles as _can_manage_roles,
@@ -78,12 +88,12 @@ STYLES = tuple(style_catalog.STYLE_KEYS)
 AUTH_MAX_AGE = 24 * 3600
 
 # Имя бота для ссылок-приглашений. Проставляется на старте из getMe.
-_bot_username: str = ""
+_bot_username_value: str = ""
 
 
 def set_bot_username(username: str | None) -> None:
-    global _bot_username
-    _bot_username = (username or "").strip().lstrip("@")
+    global _bot_username_value
+    _bot_username_value = (username or "").strip().lstrip("@")
 
 
 def webapp_url(settings: Settings) -> str:
@@ -179,6 +189,47 @@ def _lang_of(value: str | None, settings: Settings) -> str:
     return normalize_lang(value, settings.default_lang)
 
 
+def _billing_rules() -> dict[str, Any]:
+    return {
+        "currency": "USD",
+        "internal": True,
+        "initial_cents": INITIAL_BALANCE_CENTS,
+        "text_cost_cents": TEXT_COST_CENTS,
+        "image_cost_cents": IMAGE_COST_CENTS,
+        "expires": False,
+        "withdrawable": False,
+    }
+
+
+def _promo_credit_cents(promo: dict) -> int:
+    return (
+        int(promo.get("requests") or 0) * REQUEST_CREDIT_CENTS
+        + int(promo.get("image_credits") or 0) * IMAGE_CREDIT_CENTS
+    )
+
+
+def _payment_credit_cents(payment: dict) -> int:
+    if str(payment.get("kind") or "requests") != "requests":
+        return 0
+    value = payment.get("credit_cents")
+    return int(value) if value is not None else int(payment.get("requests") or 0) * REQUEST_CREDIT_CENTS
+
+
+def _grant_credit_cents(
+    body: dict[str, Any], *, legacy_unit_cents: int | None = None
+) -> int:
+    if "amount" in body:
+        return parse_usd(body["amount"])
+    if legacy_unit_cents is None:
+        raise ValueError("Нужна сумма в долларах.")
+    count = body.get("count")
+    if isinstance(count, str) and re.fullmatch(r"[+-]?\d+", count.strip()):
+        count = int(count)
+    if type(count) is not int:
+        raise ValueError("Нужно целое количество прежних единиц.")
+    return count * legacy_unit_cents
+
+
 # --------------------------------------------------------------------------- обработчики
 async def _no_cache(request: web.Request, response: web.StreamResponse) -> None:
     """Оболочка Mini App не кешируется.
@@ -217,13 +268,10 @@ async def api_me(request: web.Request) -> web.Response:
     lang = _lang_of(await store.get_lang(user_id), settings)
     style = style_catalog.normalize_style(await store.get_style(user_id))
     model = await store.get_model(user_id) or runtime.model
-    # Сотрудники лимитом не ограничены (бот им не отказывает), поэтому в кабинете
-    # показываем «∞», хотя расход всё равно считается в статистике.
     role = await resolve_role(user_id, settings, store)
-    unlimited = runtime.daily_limit <= 0 or is_staff(role)
-    left = await store.remaining(user_id, runtime.daily_limit)
+    wallet = await store.wallet_snapshot(user_id)
     card = await store.user_card(user_id) or {}
-    username = _bot_username
+    username = _bot_username_value
     invite_link = (
         f"https://t.me/{username}?start=ref_{user_id}" if username else ""
     )
@@ -243,8 +291,7 @@ async def api_me(request: web.Request) -> web.Response:
                 for item in model_catalog.CATALOG
                 if not item.stars or await store.has_model_access(user_id, item.id)
             ],
-            "unlimited": unlimited,
-            "remaining": None if unlimited else int(left),
+            "wallet": wallet,
             "used_today": int(card.get("used_today", 0) or 0),
             "total_requests": int(card.get("total_requests", 0) or 0),
             "bonus_requests": await store.bonus_requests(user_id),
@@ -253,9 +300,13 @@ async def api_me(request: web.Request) -> web.Response:
             "gamification": await gamification.profile_payload(store, user_id, lang),
             "bonus_base": settings.bonus_base,
             "bonus_max": settings.bonus_max,
+            "bonus_base_cents": settings.bonus_base * REQUEST_CREDIT_CENTS,
+            "bonus_max_cents": settings.bonus_max * REQUEST_CREDIT_CENTS,
             "invites": await store.referral_count(user_id),
             "invite_reward": settings.invite_reward,
             "invited_reward": settings.invited_reward,
+            "invite_reward_cents": settings.invite_reward * REQUEST_CREDIT_CENTS,
+            "invited_reward_cents": settings.invited_reward * REQUEST_CREDIT_CENTS,
             "invite_link": invite_link,
             "bot_name": settings.bot_name,
             "image_credits": int(card.get("image_credits", 0) or 0),
@@ -295,17 +346,16 @@ async def api_bonus(request: web.Request) -> web.Response:
     text, claimed, amount, events = await bonus_view(
         store, settings, user_id, lang
     )
-    runtime = await load_runtime(store, settings)
-    unlimited = runtime.daily_limit <= 0
-    left = await store.remaining(user_id, runtime.daily_limit)
     return web.json_response(
         {
             "claimed": claimed,
             "amount": amount,
+            "amount_cents": int(amount) * REQUEST_CREDIT_CENTS,
+            "wallet": await store.wallet_snapshot(user_id),
             "streak": await store.bonus_streak(user_id),
             "bonus_requests": await store.bonus_requests(user_id),
-            "remaining": None if unlimited else int(left),
             "bonus_max": settings.bonus_max,
+            "bonus_max_cents": settings.bonus_max * REQUEST_CREDIT_CENTS,
             "message": text,
             "event": events,
             "gamification": await gamification.profile_payload(store, user_id, lang),
@@ -314,7 +364,7 @@ async def api_bonus(request: web.Request) -> web.Response:
 
 
 async def api_promo(request: web.Request) -> web.Response:
-    """Активация промокода из Mini App: начисляет запросы и/или генерации."""
+    """Активация промокода из Mini App: пополняет внутренний баланс."""
     settings: Settings = request.app["miniapp_settings"]
     store: Store = request.app["miniapp_store"]
     data, error = await _auth(request)
@@ -339,8 +389,8 @@ async def api_promo(request: web.Request) -> web.Response:
             "status": status,
             "requests": int(promo.get("requests") or 0),
             "image_credits": int(promo.get("image_credits") or 0),
-            "balance": int(await store.bonus_requests(user_id)),
-            "image_balance": int(await store.image_credits(user_id)),
+            "credit_cents": _promo_credit_cents(promo) if status == "ok" else 0,
+            "wallet": await store.wallet_snapshot(user_id),
         }
     )
 
@@ -649,13 +699,19 @@ async def api_buy(request: web.Request) -> web.Response:
         {
             "enabled": settings.payments_enabled,
             "rate": runtime.star_rate,
+            "credit_cents_per_star": runtime.star_rate * REQUEST_CREDIT_CENTS,
             "min_stars": payments.MIN_STARS,
             "max_stars": payments.MAX_STARS,
             "packages": [
-                {"requests": int(requests), "stars": int(stars)}
+                {
+                    "requests": int(requests),
+                    "credit_cents": int(requests) * REQUEST_CREDIT_CENTS,
+                    "stars": int(stars),
+                }
                 for requests, stars in runtime.star_packages
             ],
             "bonus": await store.bonus_requests(user_id),
+            "wallet": await store.wallet_snapshot(user_id),
             "models": models,
             "support": support,
         }
@@ -679,6 +735,7 @@ async def api_invoice(request: web.Request) -> web.Response:
 
     body = await _read_body(request)
     runtime = await load_runtime(store, settings)
+    lang = _lang_of(await store.get_lang(user_id), settings)
 
     model_id = body.get("model")
     try:
@@ -689,17 +746,17 @@ async def api_invoice(request: web.Request) -> web.Response:
             if await store.has_model_access(user_id, model_id):
                 return web.json_response({"error": "owned"}, status=400)
             url = await bot.create_invoice_link(
-                title=f"Модель {item.title} в {settings.bot_name}",
-                description=(
-                    f"Разовое открытие модели {item.title} за {item.stars} ⭐. "
-                    "После оплаты она сразу станет активной."
+                title=f"{item.title} · {settings.bot_name}"[:32],
+                description=t(
+                    lang, "pay.model_desc", model=item.title, stars=item.stars,
+                    cost=format_usd(TEXT_COST_CENTS),
                 ),
                 payload=f"{payments.MODEL_PREFIX}:{item.id}:{item.stars}",
                 currency="XTR",
                 prices=[LabeledPrice(label=item.title, amount=item.stars)],
                 provider_token="",
             )
-            return web.json_response({"url": url})
+            return web.json_response({"url": url, "wallet": await store.wallet_snapshot(user_id)})
 
         requests_count = _as_int(body.get("requests"))
         stars = _as_int(body.get("stars"))
@@ -709,21 +766,36 @@ async def api_invoice(request: web.Request) -> web.Response:
             or not payments.is_valid_offer(runtime, requests_count, stars)
         ):
             return web.json_response({"error": "bad_offer"}, status=400)
+        credit_cents = requests_count * REQUEST_CREDIT_CENTS
+        amount = format_usd(credit_cents)
+        titles = {
+            "ru": f"{amount} на баланс {settings.bot_name}",
+            "uk": f"{amount} на баланс {settings.bot_name}",
+            "be": f"{amount} на баланс {settings.bot_name}",
+            "en": f"{amount} credit for {settings.bot_name}",
+        }
+        descriptions = {
+            "ru": f"{amount} внутренних долларов за {stars} ⭐. Текст — $0.01, картинка — $0.10. Без срока действия и вывода.",
+            "uk": f"{amount} внутрішніх доларів за {stars} ⭐. Текст — $0.01, зображення — $0.10. Без строку дії та виведення.",
+            "be": f"{amount} унутраных долараў за {stars} ⭐. Тэкст — $0.01, малюнак — $0.10. Без тэрміну дзеяння і вываду.",
+            "en": f"{amount} internal credit for {stars} ⭐. AI text: $0.01; image: $0.10. No expiry or withdrawals.",
+        }
         url = await bot.create_invoice_link(
-            title=f"{requests_count} запросов к {settings.bot_name}",
-            description=(
-                f"{requests_count} дополнительных запросов за {stars} ⭐. "
-                "Не сгорают, тратятся после дневного лимита."
-            ),
+            title=titles[lang],
+            description=descriptions[lang],
             payload=f"{payments.PAYLOAD_PREFIX}:{requests_count}:{stars}",
             currency="XTR",
-            prices=[LabeledPrice(label=f"{requests_count} запросов", amount=stars)],
+            prices=[LabeledPrice(label=amount, amount=stars)],
             provider_token="",
         )
     except TelegramAPIError as exc:
         log.warning("Mini App: не удалось создать счёт для %s: %s", user_id, exc)
         return web.json_response({"error": "invoice_failed"}, status=502)
-    return web.json_response({"url": url})
+    return web.json_response({
+        "url": url,
+        "credit_cents": credit_cents,
+        "wallet": await store.wallet_snapshot(user_id),
+    })
 
 
 # --------------------------------------------------------------------------- админ-панель
@@ -793,24 +865,10 @@ async def _settings_payload(store: Store, settings: Settings) -> dict[str, Any]:
     health = providerhealth.snapshot()
     items = [
         {
-            "key": "daily_limit",
-            "label": "Лимит сообщений в день",
-            "hint": "0 — безлимит",
-            "value": str(rt.daily_limit),
-            "multiline": False,
-        },
-        {
             "key": "max_context",
             "label": "Глубина контекста",
             "hint": "0 — без памяти",
             "value": str(rt.max_context),
-            "multiline": False,
-        },
-        {
-            "key": "image_daily_limit",
-            "label": "Бесплатных картинок в день",
-            "hint": "0 — без бесплатных",
-            "value": str(rt.image_daily_limit),
             "multiline": False,
         },
         {
@@ -843,16 +901,16 @@ async def _settings_payload(store: Store, settings: Settings) -> dict[str, Any]:
         },
         {
             "key": "star_rate",
-            "label": "Запросов за 1 звезду",
-            "hint": "курс Stars",
-            "value": str(rt.star_rate),
+            "label": "Долларов на баланс за 1 ⭐",
+            "hint": "внутренний баланс USD, например $0.02",
+            "value": format_usd(rt.star_rate * REQUEST_CREDIT_CENTS),
             "multiline": False,
         },
         {
             "key": "star_packages",
             "label": "Тарифы Stars",
-            "hint": "формат 30:3,60:6,100:10",
-            "value": ",".join(f"{n}:{s}" for n, s in rt.star_packages),
+            "hint": "баланс USD:звёзды, например $0.30:3,$0.60:6,$1.00:10",
+            "value": ",".join(f"{format_usd(n * REQUEST_CREDIT_CENTS)}:{s}" for n, s in rt.star_packages),
             "multiline": False,
         },
         {
@@ -894,6 +952,7 @@ async def _settings_payload(store: Store, settings: Settings) -> dict[str, Any]:
     ]
     return {
         "items": items,
+        "billing": _billing_rules(),
         "group_gate": bool(rt.group_gate),
         "group_gate_override": "group_gate" in overrides,
         "model": rt.model,
@@ -959,18 +1018,27 @@ async def _validate_setting(
         return value, ""
 
     if key == "star_rate":
-        if not value.isdigit():
-            return "", "Нужно целое число, например 2."
-        number = int(value)
-        if not 1 <= number <= 1000:
-            return "", "Поставь от 1 до 1000 запросов за звезду."
+        try:
+            cents = parse_usd(value)
+        except (TypeError, ValueError):
+            return "", "Нужна сумма в долларах, например $0.02."
+        number, remainder = divmod(cents, REQUEST_CREDIT_CENTS)
+        if remainder or not 1 <= number <= 1000:
+            return "", "Поставь от $0.01 до $10.00 за звезду."
         return str(number), ""
 
     if key == "star_packages":
         try:
-            parsed = parse_packages(value, ())
-        except ValueError as exc:
-            return "", f"Не получилось разобрать тарифы: {exc}. Пример: 30:3,60:6,100:10"
+            offers = []
+            for offer in value.split(","):
+                raw_amount, raw_stars = offer.strip().split(":")
+                units, remainder = divmod(parse_usd(raw_amount), REQUEST_CREDIT_CENTS)
+                if remainder:
+                    raise ValueError("Сумма должна быть кратна $0.01")
+                offers.append(f"{units}:{raw_stars.strip()}")
+            parsed = parse_packages(",".join(offers), ())
+        except (TypeError, ValueError):
+            return "", "Не получилось разобрать тарифы. Пример: $0.30:3,$0.60:6,$1.00:10"
         if not parsed:
             return "", "Нужен хотя бы один тариф."
         return ",".join(f"{requests}:{stars}" for requests, stars in parsed), ""
@@ -1051,6 +1119,9 @@ async def _user_payload(
             "bonus_requests": int(card.get("bonus_requests") or 0),
             "image_credits": int(card.get("image_credits") or 0),
             "total_requests": int(card.get("total_requests") or 0),
+            "wallet": await store.wallet_snapshot(user_id) if card else {
+                **_billing_rules(), "balance_cents": 0, "spent_cents": 0, "spent_today_cents": 0,
+            },
             "history_len": int(card.get("history_len") or 0),
             "subscription_until": _iso(card.get("subscription_until")),
         },
@@ -1075,6 +1146,7 @@ async def _promos_payload(store: Store) -> dict[str, Any]:
                 "code": row.get("code") or "",
                 "requests": int(row.get("requests") or 0),
                 "image_credits": int(row.get("image_credits") or 0),
+                "credit_cents": _promo_credit_cents(row),
                 "max_uses": int(row.get("max_uses") or 0),
                 "uses": int(row.get("uses") or 0),
                 "active": bool(row.get("active")),
@@ -1113,8 +1185,15 @@ async def _leaks_payload(
 
 
 async def _payments_payload(store: Store) -> dict[str, Any]:
-    stats = await store.payments_stats()
+    stats = dict(await store.payments_stats())
     rows = await store.recent_payments(30)
+    if "credit_cents" not in stats:
+        # Старые реализации агрегата не возвращают сумму сохранённых кредитов.
+        total = int(stats.get("count") or 0)
+        all_rows = rows if total <= len(rows) else await store.recent_payments(total)
+        stats["credit_cents"] = sum(
+            _payment_credit_cents(row) for row in all_rows if not row.get("refunded_at")
+        )
     items = []
     for row in rows:
         kind = str(row.get("kind") or "requests")
@@ -1126,6 +1205,7 @@ async def _payments_payload(store: Store) -> dict[str, Any]:
                 "kind": kind,
                 "stars": int(row.get("stars") or 0),
                 "requests": int(row.get("requests") or 0),
+                "credit_cents": _payment_credit_cents(row),
                 "model": row.get("model") or "",
                 "model_title": model_catalog.title(row.get("model")),
                 "created_at": _iso(row.get("created_at")),
@@ -1281,8 +1361,11 @@ async def _do_refund(
     if not refunded:
         return False, "Платёж уже был возвращён."
 
+    payment = refunded
     kind = payment.get("kind")
     user_id = int(payment["user_id"])
+    credit_cents = _payment_credit_cents(payment)
+    balance = int(payment["balance_cents"])
     with contextlib.suppress(TelegramAPIError):
         if kind == "model":
             model_id = payment.get("model")
@@ -1312,13 +1395,12 @@ async def _do_refund(
                 f"Снято дней: <b>{days}</b>. {tail}",
             )
         else:
-            balance = await store.add_bonus(user_id, -int(payment.get("requests") or 0))
             await bot.send_message(
                 user_id,
                 "↩️ <b>Возврат выполнен</b>\n\n"
                 f"Звёзды за покупку ({payment['stars']} ⭐) возвращены Telegram.\n"
-                f"Списано запросов: <b>{payment.get('requests') or 0}</b>\n"
-                f"Остаток бонусных запросов: <b>{balance}</b>.",
+                f"Списано с внутреннего баланса: <b>{format_usd(credit_cents)}</b>\n"
+                f"Баланс: <b>{format_usd(balance)}</b>.",
             )
     return True, "Возврат выполнен."
 
@@ -1442,6 +1524,7 @@ async def api_admin(request: web.Request) -> web.Response:
                         "model": rt.model,
                         "daily_limit": rt.daily_limit,
                         "max_context": rt.max_context,
+                        "billing": _billing_rules(),
                     },
                 }
             )
@@ -1477,6 +1560,7 @@ async def api_admin(request: web.Request) -> web.Response:
                         "model": rt.model,
                         "daily_limit": rt.daily_limit,
                         "max_context": rt.max_context,
+                        "billing": _billing_rules(),
                     },
                 }
             )
@@ -1537,38 +1621,33 @@ async def api_admin(request: web.Request) -> web.Response:
                 }
             )
 
-        if op == "user.bonus":
+        if op in {"user.balance", "user.bonus", "user.images"}:
             target = _as_int(body.get("id"))
-            count = _as_int(body.get("count")) or 0
             if target is None:
                 return _admin_fail("Нужен числовой ID пользователя.")
-            if not 1 <= count <= 100_000:
-                return _admin_fail("Запросов можно выдать от 1 до 100000.")
+            target_role = await resolve_role(target, settings, store)
+            if target == user_id and role != ROLE_OWNER:
+                return _admin_fail("Себе баланс не меняю — попроси другого админа.")
+            if target != user_id and rank(target_role) >= rank(role):
+                return _admin_fail("Нельзя менять баланс равного или старшего по роли.")
+            try:
+                legacy_unit_cents = {
+                    "user.bonus": REQUEST_CREDIT_CENTS,
+                    "user.images": IMAGE_CREDIT_CENTS,
+                }.get(op)
+                cents = _grant_credit_cents(body, legacy_unit_cents=legacy_unit_cents)
+            except (TypeError, ValueError):
+                return _admin_fail("Введи сумму в долларах, например $1.25.")
+            if not 1 <= cents <= 100_000:
+                return _admin_fail("Можно выдать от $0.01 до $1000.00.")
             if not await store.user_exists(target):
                 return _admin_fail("Пользователь не найден в базе.")
-            balance = await store.add_bonus(target, count)
+            balance = await store.add_balance(target, cents)
             return _admin_json(
                 {
                     "ok": True,
-                    "notice": f"Выдано {count} запросов. Баланс: {balance}.",
-                    "card": await _user_payload(store, settings, role, target),
-                }
-            )
-
-        if op == "user.images":
-            target = _as_int(body.get("id"))
-            count = _as_int(body.get("count")) or 0
-            if target is None:
-                return _admin_fail("Нужен числовой ID пользователя.")
-            if not 1 <= count <= 10_000:
-                return _admin_fail("Генераций можно выдать от 1 до 10000.")
-            if not await store.user_exists(target):
-                return _admin_fail("Пользователь не найден в базе.")
-            balance = await store.add_image_credits(target, count)
-            return _admin_json(
-                {
-                    "ok": True,
-                    "notice": f"Выдано {count} генераций. Баланс: {balance}.",
+                    "notice": f"Начислено {format_usd(cents)}. Баланс: {format_usd(balance)}.",
+                    "wallet": await store.wallet_snapshot(target),
                     "card": await _user_payload(store, settings, role, target),
                 }
             )
@@ -1695,10 +1774,14 @@ async def api_admin(request: web.Request) -> web.Response:
             done, message = await _do_refund(bot, store, payment_id)
             if not done:
                 return _admin_fail(message)
+            payment = await store.get_payment(payment_id)
+            target = int(payment["user_id"])
             return _admin_json(
                 {
                     "ok": True,
                     "notice": message,
+                    "wallet": await store.wallet_snapshot(target),
+                    "wallet_user_id": target,
                     **(await _payments_payload(store)),
                 }
             )
@@ -1714,14 +1797,25 @@ async def api_admin(request: web.Request) -> web.Response:
                 return _admin_fail("Код: 3–32 символа, латиница, цифры, _ и -.")
             if await store.get_promo(code):
                 return _admin_fail("Такой промокод уже существует.")
-            requests = _as_int(body.get("requests")) or 0
-            images = _as_int(body.get("images")) or 0
+            if "amount" in body:
+                try:
+                    cents = parse_usd(body["amount"])
+                except (TypeError, ValueError):
+                    return _admin_fail("Введи сумму промокода в долларах, например $1.25.")
+                requests, remainder = divmod(cents, REQUEST_CREDIT_CENTS)
+                if remainder:
+                    return _admin_fail("Сумма должна быть кратна $0.01.")
+                images = 0
+            else:
+                # Старые клиенты передают награды в прежних единицах.
+                requests = _as_int(body.get("requests")) or 0
+                images = _as_int(body.get("images")) or 0
             if requests == 0 and images == 0:
-                return _admin_fail("Нужна хотя бы одна награда: запросы или генерации.")
+                return _admin_fail("Сумма промокода должна быть не меньше $0.01.")
             if requests < 0 or images < 0:
                 return _admin_fail("Награда не может быть отрицательной.")
             if requests > 100_000 or images > 10_000:
-                return _admin_fail("Слишком много: до 100000 запросов и до 10000 генераций.")
+                return _admin_fail("Слишком большая сумма промокода.")
             max_uses = _as_int(body.get("max_uses")) or 0
             if max_uses < 0 or max_uses > 1_000_000:
                 return _admin_fail("Лимит активаций — от 0 до 1000000.")
@@ -2203,12 +2297,20 @@ async def api_admin(request: web.Request) -> web.Response:
             )
 
         if op == "giftall":
-            amount = _as_int(body.get("count")) or 0
-            if not 1 <= amount <= 10_000:
-                return _admin_fail("Подарить можно от 1 до 10000 запросов.")
-            count = await store.add_bonus_all(amount)
+            try:
+                cents = _grant_credit_cents(body, legacy_unit_cents=REQUEST_CREDIT_CENTS)
+            except (TypeError, ValueError):
+                return _admin_fail("Введи сумму в долларах, например $1.25.")
+            if not 1 <= cents <= 10_000:
+                return _admin_fail("Подарить можно от $0.01 до $100.00 каждому.")
+            count = await store.add_bonus_all(cents // REQUEST_CREDIT_CENTS)
             return _admin_json(
-                {"ok": True, "notice": f"Подарено {amount} запросов {count} пользователям."}
+                {
+                    "ok": True,
+                    "credit_cents": cents,
+                    "users": count,
+                    "notice": f"Начислено по {format_usd(cents)} {count} пользователям.",
+                }
             )
 
     except Exception:  # noqa: BLE001 — админка не должна ронять сервер

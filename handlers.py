@@ -1,4 +1,4 @@
-"""Хендлеры: диалог с ИИ, квоты, кнопки под ответом, меню, режим проверки."""
+"""Хендлеры: диалог с ИИ, баланс, кнопки под ответом, меню, режим проверки."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import io
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from html import escape, unescape
 from urllib.parse import quote
@@ -41,6 +41,14 @@ import models as model_catalog
 import share
 import speech
 from ai import AIClient, AIError
+from billing import (
+    IMAGE_COST_CENTS,
+    IMAGE_CREDIT_CENTS,
+    INITIAL_BALANCE_CENTS,
+    REQUEST_CREDIT_CENTS,
+    TEXT_COST_CENTS,
+    format_usd,
+)
 from config import Settings
 from formatting import humanize_answer, split_big_code, to_telegram_html
 from guards import JAILBREAK_REFUSAL, looks_like_jailbreak
@@ -145,6 +153,23 @@ def strip_bot_mention(text: str, username: str | None) -> str:
 async def user_lang(store: Store, settings: Settings, user_id: int) -> str:
     stored = await store.get_lang(user_id)
     return normalize_lang(stored or settings.default_lang)
+
+
+async def balance_exhausted(
+    message: Message, store: Store, settings: Settings, user_id: int, lang: str,
+    *, cost: int = TEXT_COST_CENTS,
+) -> None:
+    text = t(
+        lang, "limit.exhausted", balance=format_usd(await store.wallet_balance(user_id)),
+        cost=format_usd(cost),
+    )
+    keyboard = None
+    if settings.payments_enabled:
+        text += t(lang, "limit.buy_hint")
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=t(lang, "btn.buy"), callback_data="pay:menu")
+        ]])
+    await message.reply(text, reply_markup=keyboard)
 
 
 # --------------------------------------------------------------------------- выбор модели
@@ -842,29 +867,32 @@ async def send_generated(
         return
 
     user = actor or message.from_user
-    runtime = await load_runtime(store, settings) if store else None
-    limit = runtime.image_daily_limit if runtime else 0
+    if user is None:
+        await message.reply(t(lang, "err.no_user"))
+        return
+    if store is None:
+        log.error("Нет хранилища для списания стоимости картинки")
+        await message.reply(t(lang, "err.generic"))
+        return
     spend: str | None = None
-    charged = False
-    if store is not None and user is not None:
-        await store.ensure_user(user.id, user.username, user.first_name)
-        admin = await is_admin(user.id, settings, store)
-        if not admin:
-            # Резерв до генерации: два одновременных запроса не получат
-            # бесплатную картинку по одному и тому же остатку лимита.
-            spend = await store.spend_image(user.id, limit)
-            if spend is None:
-                await message.reply(
-                    t(lang, "img.quota_exhausted", limit=limit),
-                    reply_markup=image_more_kb(prompt, lang),
-                )
-                return
-            charged = True
+    await store.ensure_user(user.id, user.username, user.first_name)
+    if not await is_admin(user.id, settings, store) and await store.is_banned(user.id):
+        await message.reply(t(lang, "err.banned"))
+        return
+    # Резервируем стоимость картинки у всех пользователей, включая сотрудников.
+    spend = await store.spend_image(user.id, 0)
+    if spend is None:
+        await balance_exhausted(
+            message, store, settings, user.id, lang, cost=IMAGE_COST_CENTS
+        )
+        return
 
-    status = await message.reply(t(lang, "img.generating"))
-    markup = image_more_kb(prompt, lang) if source is None else None
+    status = None
+    markup = None
     delivered = False
     try:
+        status = await message.reply(t(lang, "img.generating"))
+        markup = image_more_kb(prompt, lang) if source is None else None
         if source is not None:
             data = await images.edit(source, mime, prompt)
         else:
@@ -873,7 +901,10 @@ async def send_generated(
             raise ImageError("empty")
         await message.reply_photo(
             photo=BufferedInputFile(data, filename=image_filename(data)),
-            caption=t(lang, "img.done", prompt=escape(prompt[:500])),
+            caption=t(
+                lang, "img.done", prompt=escape(prompt[:500]),
+                cost=format_usd(IMAGE_COST_CENTS),
+            ),
             parse_mode="HTML",
             reply_markup=markup,
         )
@@ -893,12 +924,12 @@ async def send_generated(
         log.exception("Ошибка генерации картинки")
         await message.reply(t(lang, "img.failed"), reply_markup=markup)
     finally:
-        if charged and not delivered and spend and user is not None and store is not None:
+        if not delivered:
+            await asyncio.shield(store.refund_image(user.id, spend))
+        if status is not None:
             with contextlib.suppress(Exception):
-                await store.refund_image(user.id, spend)
-        with contextlib.suppress(Exception):
-            await status.delete()
-        if delivered and store is not None and user is not None:
+                await status.delete()
+        if delivered:
             try:
                 events = await gamification.on_image(store, user.id, lang)
                 note = gamification.format_events(events, lang)
@@ -1013,6 +1044,7 @@ async def answer_with_ai(
     task_lang: str | None = None,
     voice_reply: bool = False,
     voice_input: bool = False,
+    delivery: Callable[[str], Awaitable[None]] | None = None,
 ) -> str | None:
     """Ответ ИИ. При deliver=False ответ не отправляется, а возвращается."""
     question = question.strip()
@@ -1052,26 +1084,6 @@ async def answer_with_ai(
             return
 
     runtime: Runtime = await load_runtime(store, settings)
-
-    if not admin and runtime.daily_limit > 0:
-        left = await store.remaining(user.id, runtime.daily_limit)
-        if left <= 0:
-            kb = None
-            if settings.payments_enabled:
-                kb = InlineKeyboardMarkup(
-                    inline_keyboard=[
-                        [
-                            InlineKeyboardButton(
-                                text=t(lang, "btn.buy"), callback_data="pay:menu"
-                            )
-                        ]
-                    ]
-                )
-            text = t(lang, "limit.exhausted", limit=runtime.daily_limit)
-            if settings.payments_enabled:
-                text += t(lang, "limit.buy_hint")
-            await message.reply(text, reply_markup=kb)
-            return
 
     if len(question) > max_chars:
         question = question[:max_chars]
@@ -1147,50 +1159,25 @@ async def answer_with_ai(
 
     chosen_model = await user_model(store, settings, runtime, user.id)
 
-    # Резервируем запрос до обращения к ИИ: два параллельных сообщения не должны
-    # оба пройти по последнему бесплатному лимиту и по одному бонусу.
-    #
-    # Считаем расход всегда — иначе у админов и владельца статистика остаётся
-    # пустой («Сколько запросов» = 0), хотя они пользуются ботом. Лимит при этом
-    # действует только на обычных пользователей: `daily_limit=0` в `try_consume`
-    # означает «записать расход, но не ограничивать».
-    limit_for_user = 0 if admin else runtime.daily_limit
-    reserved: str | None = await store.try_consume(user.id, limit_for_user)
+    # Атомарно списываем стоимость до обращения к ИИ для любой роли.
+    reserved: str | None = await store.try_consume(user.id, 0)
     if reserved is None:
-        kb = None
-        if settings.payments_enabled:
-            kb = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text=t(lang, "btn.buy"), callback_data="pay:menu"
-                        )
-                    ]
-                ]
-            )
-        text = t(lang, "limit.exhausted", limit=runtime.daily_limit)
-        if settings.payments_enabled:
-            text += t(lang, "limit.buy_hint")
-        await message.reply(text, reply_markup=kb)
+        await balance_exhausted(message, store, settings, user.id, lang)
         return
 
-    # «Режим отладки»: заскриптованный спектакль с внутренними шагами.
-    # Показываем только при реальной отправке ответа, не для служебных вызовов.
-    show = (
-        await debugmode.begin(
-            message,
-            store=store,
-            user_id=user.id,
-            lang=lang,
-            system_prompt=runtime.system_prompt,
-            subject=subject_title(subject_key),
-            photo=image is not None,
-        )
-        if deliver
-        else None
-    )
-
+    show = None
+    completed = False
     try:
+        if deliver:
+            show = await debugmode.begin(
+                message,
+                store=store,
+                user_id=user.id,
+                lang=lang,
+                system_prompt=runtime.system_prompt,
+                subject=subject_title(subject_key),
+                photo=image is not None,
+            )
         await ai.use_provider(runtime.provider, runtime.fallback)
         async with keep_typing(
             bot,
@@ -1217,79 +1204,66 @@ async def answer_with_ai(
                 ),
                 timeout=AI_REPLY_TIMEOUT,
             )
+
+        _, big_blocks = split_big_code(answer)
+        code_view = (
+            style_key == "code"
+            or bool(big_blocks)
+            or out_fmt in {"py", "html", "css", "js"}
+        )
+        answer = readable_answer(answer, code=code_view)
+        if not answer:
+            log.warning("Модель вернула только рассуждения, ответ не отправлен")
+            await message.reply(t(lang, "err.retry"))
+            return
+
+        label = store_question or question
+        await store.add_exchange(
+            user.id,
+            label,
+            answer,
+            keep=max(2, runtime.max_context * 2) if runtime.max_context else 2,
+        )
+        exchange_id = await store.add_exchange_record(user.id, label, answer, kind)
+        if delivery is not None:
+            await delivery(answer)
+        elif out_fmt:
+            await send_file(
+                message,
+                answer,
+                out_fmt,
+                lang,
+                name=files.suggest_filename(question, out_fmt),
+            )
+        elif deliver:
+            await deliver_answer(
+                message,
+                answer,
+                code=code_view,
+                lang=lang,
+                keyboard=cabinet_webapp_kb(
+                    settings, lang, exchange_id, chat_type=message.chat.type
+                ),
+            )
+        completed = True
     except TimeoutError:
-        if show:
-            await show.finish(ok=False)
-        if reserved:
-            await store.refund_consume(user.id, reserved)
         log.warning("ИИ не ответил за %.0f с для %s", AI_REPLY_TIMEOUT, user.id)
         await message.reply(t(lang, "err.ai_timeout"))
         return
     except AIError as exc:
-        if show:
-            await show.finish(ok=False)
-        if reserved:
-            await store.refund_consume(user.id, reserved)
         await message.reply(t(lang, "err.ai", message=escape(str(exc))))
         return
     except Exception:  # noqa: BLE001
-        if show:
-            await show.finish(ok=False)
-        if reserved:
-            await store.refund_consume(user.id, reserved)
         log.exception("Неожиданная ошибка при запросе к ИИ")
         await message.reply(t(lang, "err.generic"))
         return
-
-    # Крупный код отдаём файлом: для этого сохраняем fences при чистке ответа.
-    # В кодерском стиле код сохраняется всегда, даже если он короткий.
-    _, big_blocks = split_big_code(answer)
-    code_view = (
-        style_key == "code"
-        or bool(big_blocks)
-        or out_fmt in {"py", "html", "css", "js"}
-    )
-    answer = readable_answer(answer, code=code_view)
-    if not answer:
+    finally:
+        # Единственное место возврата: ошибки, пустой ответ и отмена задачи.
+        if not completed:
+            await asyncio.shield(store.refund_consume(user.id, reserved))
         if show:
-            await show.finish(ok=False)
-        if reserved:
-            await store.refund_consume(user.id, reserved)
-        log.warning("Модель вернула только рассуждения, ответ не отправлен")
-        await message.reply(t(lang, "err.retry"))
-        return
-
-    if show:
-        await show.finish(ok=True)
-    label = store_question or question
-    await store.add_exchange(
-        user.id,
-        label,
-        answer,
-        keep=max(2, runtime.max_context * 2) if runtime.max_context else 2,
-    )
-    exchange_id = await store.add_exchange_record(user.id, label, answer, kind)
-    if out_fmt:
-        await send_file(
-            message,
-            answer,
-            out_fmt,
-            lang,
-            name=files.suggest_filename(question, out_fmt),
-        )
-    elif deliver:
-        # Под ответом не показываем кнопок оценок или вариантов — только кнопку
-        # «📊 Кабинет», если Mini App включён, чтобы пользователь сразу видел
-        # статистику (остаток, историю, инструменты).
-        await deliver_answer(
-            message,
-            answer,
-            code=code_view,
-            lang=lang,
-            keyboard=cabinet_webapp_kb(
-                settings, lang, exchange_id, chat_type=message.chat.type
-            ),
-        )
+            with contextlib.suppress(Exception):
+                await show.finish(ok=completed)
 
     if deliver:
         # Озвучка: голосовое сообщение всегда получает голосовой ответ, а при
@@ -1328,15 +1302,13 @@ async def send_welcome(
     user: User | None = None,
 ) -> None:
     user = user or message.from_user
-    runtime = await load_runtime(store, settings)
     role = await resolve_role(user.id, settings, store) if user else None
     admin_access = has_admin_access(role)
-    if admin_access:
-        limit = t(lang, "start.limit_staff", role=role_title(role))
-    elif runtime.daily_limit <= 0:
-        limit = t(lang, "start.limit_unlimited")
-    else:
-        limit = t(lang, "start.limit_daily", limit=runtime.daily_limit)
+    wallet = t(
+        lang, "wallet.start", initial=format_usd(INITIAL_BALANCE_CENTS),
+        balance=format_usd(await store.wallet_balance(user.id) if user else 0),
+        text_cost=format_usd(TEXT_COST_CENTS), image_cost=format_usd(IMAGE_COST_CENTS),
+    )
 
     if admin_access:
         extra = t(lang, "start.admin_extra", role=role_title(role))
@@ -1345,7 +1317,7 @@ async def send_welcome(
     else:
         extra = ""
 
-    text = t(lang, "start.body", bot=escape(settings.bot_name)) + limit + extra
+    text = t(lang, "start.body", bot=escape(settings.bot_name)) + wallet + extra
     await message.answer(
         text,
         reply_markup=main_menu_kb(
@@ -1476,18 +1448,9 @@ async def bonus_view(
     # Пропущен ровно один день и есть заморозка — тратим её, серия выживает.
     freeze_used = await store.use_freeze(user_id) if not claimed_before else False
     result = await store.daily_bonus(user_id, settings.bonus_base, settings.bonus_max)
-    runtime = await load_runtime(store, settings)
-    left = await store.remaining(user_id, runtime.daily_limit)
     events: dict = {}
+    note = ""
     if result["claimed"]:
-        text = t(
-            lang,
-            "bonus.ok",
-            amount=result["amount"],
-            streak=result["streak"],
-            left=left,
-            top=settings.bonus_max,
-        )
         extra = t(lang, "bonus.freeze") if freeze_used else ""
         try:
             events = await gamification.on_bonus(
@@ -1496,11 +1459,19 @@ async def bonus_view(
             note = gamification.format_events(events, lang)
         except Exception:  # noqa: BLE001 — награда не критична
             note = ""
+        text = t(
+            lang, "bonus.ok", amount=format_usd(int(result["amount"]) * REQUEST_CREDIT_CENTS),
+            streak=result["streak"], balance=format_usd(await store.wallet_balance(user_id)),
+            top=format_usd(settings.bonus_max * REQUEST_CREDIT_CENTS),
+        )
         for part in (extra, note):
             if part:
                 text = text.rstrip() + "\n\n" + part
     else:
-        text = t(lang, "bonus.already", streak=result["streak"], left=left)
+        text = t(
+            lang, "bonus.already", streak=result["streak"],
+            balance=format_usd(await store.wallet_balance(user_id)),
+        )
     return text, bool(result["claimed"]), int(result["amount"]), events
 
 
@@ -1530,21 +1501,11 @@ async def redeem_promo(
     promo = result.get("promo") or {}
     requests = int(promo.get("requests") or 0)
     images = int(promo.get("image_credits") or 0)
-    balance = await store.bonus_requests(user_id)
-    image_balance = await store.image_credits(user_id)
-    kwargs = {
-        "code": escape(code),
-        "requests": requests,
-        "images": images,
-        "balance": balance,
-        "image_balance": image_balance,
-    }
-    if requests and images:
-        text = t(lang, "promo.ok_both", **kwargs)
-    elif requests:
-        text = t(lang, "promo.ok_requests", **kwargs)
-    else:
-        text = t(lang, "promo.ok_images", **kwargs)
+    text = t(
+        lang, "promo.ok", code=escape(code),
+        amount=format_usd(requests * REQUEST_CREDIT_CENTS + images * IMAGE_CREDIT_CENTS),
+        balance=format_usd(await store.wallet_balance(user_id)),
+    )
     await message.answer(text)
 
 
@@ -1706,7 +1667,7 @@ async def invite_view(
 ) -> tuple[str, InlineKeyboardMarkup]:
     link = f"https://t.me/{bot_username}?start=ref_{user_id}"
     count = await store.referral_count(user_id)
-    bonus = await store.bonus_requests(user_id)
+    balance = await store.wallet_balance(user_id)
     share = (
         "https://t.me/share/url?url="
         + quote(link, safe="")
@@ -1718,9 +1679,9 @@ async def invite_view(
         "invite.card",
         link=escape(link),
         count=count,
-        reward=settings.invite_reward,
-        friend=settings.invited_reward,
-        bonus=bonus,
+        reward=format_usd(settings.invite_reward * REQUEST_CREDIT_CENTS),
+        friend=format_usd(settings.invited_reward * REQUEST_CREDIT_CENTS),
+        balance=format_usd(balance),
     )
     return text, InlineKeyboardMarkup(
         inline_keyboard=[
@@ -1748,7 +1709,7 @@ async def cb_bonus_claim(call: CallbackQuery, store: Store, settings: Settings) 
     with contextlib.suppress(TelegramAPIError):
         await call.message.answer(text)
     await call.answer(
-        t(lang, "bonus.ok_short", amount=amount)
+        t(lang, "bonus.ok_short", amount=format_usd(amount * REQUEST_CREDIT_CENTS))
         if claimed
         else t(lang, "bonus.already_short")
     )
@@ -1841,7 +1802,7 @@ async def cb_model(
             await call.answer(t(lang, "model.buy_disabled"), show_alert=True)
             return
         try:
-            await send_model_invoice(bot, call.from_user.id, item, settings)
+            await send_model_invoice(bot, call.from_user.id, item, settings, lang)
         except TelegramAPIError as exc:
             log.warning("Не удалось выставить счёт на модель %s: %s", value, exc)
             await call.answer(t(lang, "model.invoice"), show_alert=True)
@@ -1896,6 +1857,10 @@ async def help_text(store: Store, settings: Settings, lang: str, user_id: int | 
         staff_note = ""
     return (
         t(lang, "help.body")
+        + t(
+            lang, "wallet.help", initial=format_usd(INITIAL_BALANCE_CENTS),
+            text_cost=format_usd(TEXT_COST_CENTS), image_cost=format_usd(IMAGE_COST_CENTS),
+        )
         + t(lang, "help.tools")
         + t(lang, "help.support")
         + t(lang, "help.tail", model=escape(model_title(current_model)), lang=LANG_NAMES[normalize_lang(lang)])
@@ -1997,16 +1962,9 @@ async def cmd_me(message: Message, store: Store, settings: Settings) -> None:
     lang = await user_lang(store, settings, user.id)
     runtime = await load_runtime(store, settings)
     current_model = await user_model(store, settings, runtime, user.id)
-    bonus = await store.bonus_requests(user.id)
+    wallet = await store.wallet_snapshot(user.id)
+    card = await store.user_card(user.id) or {}
     role = await resolve_role(user.id, settings, store)
-    if has_admin_access(role):
-        limit_text = t(lang, "me.limit_staff", role=role_title(role))
-    elif runtime.daily_limit <= 0:
-        limit_text = t(lang, "me.limit_unlimited")
-    else:
-        left = await store.remaining(user.id, runtime.daily_limit)
-        daily_left = max(0, left - bonus)
-        limit_text = t(lang, "me.limit_left", left=daily_left, total=runtime.daily_limit)
 
     banned = await store.is_banned(user.id)
     style_key = normalize_style(await store.get_style(user.id))
@@ -2056,8 +2014,12 @@ async def cmd_me(message: Message, store: Store, settings: Settings) -> None:
             user_id=user.id,
             role_line=role_line,
             sub_line=growth_line + xp_line,
-            limit=limit_text,
-            bonus=bonus,
+            balance=format_usd(wallet["balance_cents"]),
+            spent=format_usd(wallet["spent_cents"]),
+            spent_today=format_usd(wallet["spent_today_cents"]),
+            text_cost=format_usd(TEXT_COST_CENTS),
+            image_cost=format_usd(IMAGE_COST_CENTS),
+            used=card.get("used_today", 0), total=card.get("total_requests", 0),
             style=t(lang, f"styles.{style_key}"),
             model=escape(model_title(current_model)),
             note=note,
@@ -2528,8 +2490,17 @@ async def handle_document(
     if not task:
         task = t(lang, "file.default_task")
 
+    async def deliver_file(answer: str) -> None:
+        if editing and (requested is None or requested == source_fmt):
+            out_name = files.edited_filename(name, fmt)
+        elif source_fmt:
+            out_name = files.retarget_filename(name, fmt)
+        else:
+            out_name = files.suggest_filename(instruction or name, fmt)
+        await send_file(message, answer, fmt, lang, name=out_name)
+
     wrapper = f"{task}\n\nСодержимое файла «{name}»:\n---\n{text}\n---"
-    answer = await answer_with_ai(
+    await answer_with_ai(
         message,
         bot=bot,
         store=store,
@@ -2539,19 +2510,10 @@ async def handle_document(
         max_chars=settings.file_max_chars + 2000,
         use_history=False,
         deliver=fmt is None,
+        delivery=deliver_file if fmt else None,
         store_question=f"[файл] {name}: {task[:180]}",
         task_lang=detect_lang(task),
     )
-
-    if answer and fmt:
-        if editing and (requested is None or requested == source_fmt):
-            out_name = files.edited_filename(name, fmt)
-        elif source_fmt:
-            # Конвертация присланного файла: сохраняем имя, меняем расширение.
-            out_name = files.retarget_filename(name, fmt)
-        else:
-            out_name = files.suggest_filename(instruction or name, fmt)
-        await send_file(message, answer, fmt, lang, name=out_name)
 
 
 # --------------------------------------------------------------------------- картинки (фото)
@@ -2979,7 +2941,6 @@ async def cb_feedback(
         await call.answer(t(lang, "fb.stale"))
         return
 
-    await call.answer(t(lang, "fb.working"))
     runtime = await load_runtime(store, settings)
     style_key = normalize_style(await store.get_style(owner))
     history = [
@@ -2988,7 +2949,20 @@ async def cb_feedback(
     ]
     chosen_model = await user_model(store, settings, runtime, owner)
 
+    actor = call.from_user
+    await store.ensure_user(actor.id, actor.username, actor.first_name)
+    if not await is_admin(actor.id, settings, store) and await store.is_banned(actor.id):
+        await call.answer(t(lang, "err.banned"), show_alert=True)
+        return
+    reserved = await store.try_consume(actor.id, 0)
+    if reserved is None:
+        await call.answer(t(lang, "inline.limit_title"))
+        await balance_exhausted(call.message, store, settings, actor.id, lang)
+        return
+
+    completed = False
     try:
+        await call.answer(t(lang, "fb.working"))
         await ai.use_provider(runtime.provider, runtime.fallback)
         async with keep_typing(
             bot,
@@ -2999,16 +2973,30 @@ async def cb_feedback(
                 else None
             ),
         ):
-            answer = await ai.reply(
-                history,
-                modifier,
-                model=chosen_model,
-                system_prompt=runtime.system_prompt,
-                vision_model=runtime.vision_model,
-                style_note=style_hint(style_key),
-                lang=lang,
-                task_lang=detect_lang(exchange["question"]),
+            answer = await asyncio.wait_for(
+                ai.reply(
+                    history,
+                    modifier,
+                    model=chosen_model,
+                    system_prompt=runtime.system_prompt,
+                    vision_model=runtime.vision_model,
+                    style_note=style_hint(style_key),
+                    lang=lang,
+                    task_lang=detect_lang(exchange["question"]),
+                ),
+                timeout=AI_REPLY_TIMEOUT,
             )
+        _, big_blocks = split_big_code(answer)
+        code_view = style_key == "code" or bool(big_blocks)
+        answer = readable_answer(answer, code=code_view)
+        if not answer:
+            await call.message.answer(t(lang, "err.retry"))
+            return
+        await store.add_exchange_record(owner, exchange["question"], answer, action)
+        await deliver_answer(call.message, answer, code=code_view, lang=lang)
+        completed = True
+    except TimeoutError:
+        await call.message.answer(t(lang, "err.ai_timeout"))
     except AIError as exc:
         await call.message.answer(t(lang, "err.ai", message=escape(str(exc))))
         return
@@ -3017,14 +3005,9 @@ async def cb_feedback(
         await call.message.answer(t(lang, "err.retry"))
         return
 
-    _, big_blocks = split_big_code(answer)
-    code_view = style_key == "code" or bool(big_blocks)
-    answer = readable_answer(answer, code=code_view)
-    if not answer:
-        await call.message.answer(t(lang, "err.retry"))
-        return
-    await store.add_exchange_record(owner, exchange["question"], answer, action)
-    await deliver_answer(call.message, answer, code=code_view, lang=lang)
+    finally:
+        if not completed:
+            await asyncio.shield(store.refund_consume(actor.id, reserved))
 
 
 # --------------------------------------------------------------------------- главное меню
@@ -3115,7 +3098,7 @@ async def on_menu_button(
         from payments import render_terms
 
         runtime = await load_runtime(store, settings)
-        await message.answer(render_terms(settings, runtime))
+        await message.answer(render_terms(settings, runtime, lang))
     elif action == "menu.admin":
         if not has_admin_access(role):
             await message.answer(t(lang, "err.admin_only"))
@@ -3234,7 +3217,7 @@ async def cb_menu_action(
         text, claimed, amount, _ = await bonus_view(store, settings, user.id, lang)
         await call.message.answer(text)
         await call.answer(
-            t(lang, "bonus.ok_short", amount=amount)
+            t(lang, "bonus.ok_short", amount=format_usd(amount * REQUEST_CREDIT_CENTS))
             if claimed
             else t(lang, "bonus.already_short")
         )
@@ -3263,7 +3246,7 @@ async def cb_menu_action(
         from payments import render_terms
 
         runtime = await load_runtime(store, settings)
-        await call.message.answer(render_terms(settings, runtime))
+        await call.message.answer(render_terms(settings, runtime, lang))
     elif action == "admin":
         if not has_admin_access(role):
             await call.answer(t(lang, "err.admin_only"), show_alert=True)

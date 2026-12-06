@@ -42,15 +42,26 @@ postgresql://postgres.<ref>:<password>@aws-1-eu-north-1.pooler.supabase.com:5432
 - `AI_MODELS` — каталог из `models.py`
 - `IMAGE_PROVIDER=reformboss`, `IMAGE_MODEL=rh-gpt-image-2-5`
 - `IMAGE_MODELS` — цепочка картинок по порядку (`rh-gpt-image-2-5,rh-gpt-image-2-6,…`)
-- `IMAGE_DAILY_LIMIT=1` — бесплатных картинок в день; остальные выдаёт админ
+- `DAILY_LIMIT` и `IMAGE_DAILY_LIMIT` устарели: действует внутренний USD-баланс
 - `DEBUG_COMMAND_SECRET` — секрет для `/debug <секрет>` (по умолчанию `gazyava-debug`)
-- лимиты, язык
-- `STAR_PACKAGES=50:3,150:8,300:14`, `STAR_RATE=10`
+- язык, размеры файлов и контекста
+- `STAR_PACKAGES=50:3,150:8,300:14`, `STAR_RATE=10` — суммы в центах, например $0.50 за 3 Stars
 - `REQUIRED_CHANNEL=gazyavaGPT`, `REQUIRED_CHANNEL_URL=https://t.me/gazyavaGPT`
 
 Env в Render можно менять из бота: `/admin → ⚙️ Настройки` (канал, тарифы, курс).
 Через API `PUT /v1/services/<id>/env-vars` отправляйте **полный** список переменных —
 этот запрос заменяет все значения сразу.
+
+При запуске версия с кошельком создаёт `credit_wallets` и `credit_reservations`.
+Каждый пользователь получает $50.00 один раз, старые бонусные запросы/генерации
+конвертируются по $0.01/$0.10 и добавляются сверху. Повторный деплой не выдаёт
+стартовый грант заново. `payments.credit_cents` сохраняет зачисленную сумму;
+история и счётчики активности сохраняются. Дополнительные ключи не нужны.
+
+Офлайн-проверки: `python -B -m unittest discover -s tests -v`.
+SQL-проверки при наличии тестовой БД: задать `TEST_DATABASE_URL` и запустить
+`python -B -m unittest discover -s tests -p test_wallet_postgres.py -v`.
+Они создают отдельную схему в транзакции и откатывают её после каждого теста.
 
 ## Обновление кода
 

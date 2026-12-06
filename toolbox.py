@@ -3,7 +3,7 @@
 Здесь собрано то, что не требует ИИ (калькулятор, пароль, UUID, хеши, Base64,
 единицы, даты, цвет, QR, системы счисления, URL, счётчик, кубик) и несколько
 учебных команд поверх общего ответчика (`/translate`, `/summary`, `/explain`,
-`/quiz`). Утилиты не списывают запросы.
+`/quiz`). Утилиты без ИИ не списывают баланс.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from aiogram.types import (
 )
 
 from ai import AIClient
+from billing import IMAGE_COST_CENTS, TEXT_COST_CENTS, format_usd
 from config import Settings
 from i18n import normalize_lang, t
 from store import Store
@@ -1212,28 +1213,22 @@ async def cmd_stats(message: Message, store: Store, settings: Settings) -> None:
     if not await _private_or_hint(message, lang, settings) or user is None:
         return
     await store.ensure_user(user.id, user.username, user.first_name)
-    from runtime import load_runtime
-
-    runtime = await load_runtime(store, settings)
     card = await store.user_card(user.id) or {}
-    bonus = await store.bonus_requests(user.id)
+    wallet = await store.wallet_snapshot(user.id)
     streak = await store.bonus_streak(user.id)
     invites = await store.referral_count(user.id)
-    if runtime.daily_limit <= 0:
-        left_text = "∞"
-    else:
-        left_text = str(await store.remaining(user.id, runtime.daily_limit))
     await message.reply(
         t(
             lang,
             "stats.body",
             used=card.get("used_today", 0),
             total=card.get("total_requests", 0),
-            left=left_text,
-            bonus=bonus,
+            balance=format_usd(wallet["balance_cents"]),
+            spent=format_usd(wallet["spent_cents"]),
+            spent_today=format_usd(wallet["spent_today_cents"]),
+            text_cost=format_usd(TEXT_COST_CENTS), image_cost=format_usd(IMAGE_COST_CENTS),
             streak=streak,
             invites=invites,
-            images=card.get("image_credits", 0),
         ),
         parse_mode="HTML",
     )
@@ -1434,7 +1429,7 @@ async def _ai_command(
     help_key: str,
     kind: str,
 ) -> None:
-    """Запускает ИИ-команду с общей проверкой текста и списанием запроса."""
+    """Запускает ИИ-команду с общей проверкой текста и списанием баланса."""
     user = message.from_user
     if user is None:
         return

@@ -350,7 +350,9 @@ async def backfill_xp(store: Store, user_id: int) -> int:
     try:
         baseline = legacy_xp(
             requests=await store.requests_total(user_id),
-            bonus_requests=await store.bonus_requests(user_id),
+            # Остаток кошелька больше не является накопленным достижением.
+            # Уже выданный XP сохраняет ensure_xp; новый стартовый кредит XP не даёт.
+            bonus_requests=0,
             invites=await store.referral_count(user_id),
             streak=await store.bonus_streak(user_id),
         )

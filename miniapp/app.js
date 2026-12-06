@@ -113,7 +113,15 @@
     ru: {
       home: "Кабинет", stats: "Статистика", tasks: "Задачи", games: "Игры", friends: "Друзья", settings: "Настройки", back: "Назад",
       hello: "Привет, {name}!",
-      left: "Осталось запросов", unlimited: "Без ограничений", today_used: "Сегодня использовано: {n}",
+      wallet_balance: "Внутренний баланс", today_used: "Потрачено сегодня: {n}",
+      wallet_terms: "Всем новым и существующим пользователям — {initial} внутренних долларов один раз. Баланс не сгорает и не выводится.",
+      wallet_prices: "Текстовый ответ ИИ — {text} · картинка — {image}.",
+      wallet_spent: "Потрачено всего", wallet_spent_today: "Потрачено сегодня",
+      wallet_initial: "Стартовый баланс один раз", wallet_text_cost: "Цена ответа ИИ", wallet_image_cost: "Цена картинки",
+      wallet_grant: "💵 Пополнить баланс", wallet_grant_all: "🎁 Пополнить всем",
+      wallet_grant_all_hint: "Сумма во внутренних долларах каждому активному пользователю.",
+      wallet_amount_ph: "Сумма в долларах, например 1.25", wallet_invalid_amount: "Введи сумму в долларах, например 1.25",
+      wallet_grant_button: "Начислить", wallet_credited: "Зачислено на баланс", wallet_billing: "Внутренние доллары",
       bonus_title: "🎁 Бонус дня", bonus_claim: "Забрать бонус",
       bonus_claimed: "Бонус получен: +{amount}", bonus_already: "Бонус дня уже получен",
       bonus_streak: "Серия: {n} дн. подряд",
@@ -121,10 +129,9 @@
       model: "Модель ИИ", style: "Стиль ответов", model_hint: "Модель меняется в боте командой /model.",
       tile_history: "История", tile_tools: "Инструменты", tile_buy: "Купить",
       stat_today: "Запросов сегодня", stat_total: "Всего запросов", stat_left: "Осталось",
-      stat_bonus: "Бонусных запросов", stat_streak: "Серия бонусов", stat_invites: "Приглашено друзей",
-      stat_images: "Бонусных картинок", days: "дн.",
+      stat_streak: "Серия бонусов", stat_invites: "Приглашено друзей", days: "дн.",
       friends_title: "👥 Приглашай друзей",
-      friends_hint: "За каждого нового друга: тебе +{reward}, другу +{friend} запросов.",
+      friends_hint: "За каждого нового друга: тебе +{reward}, другу +{friend} на внутренний баланс.",
       friends_link: "Твоя ссылка", copy: "Скопировать", copied: "Ссылка скопирована",
       share: "Поделиться", friends_count: "Уже приглашено: {n}",
       friends_top: "Топ приглашающих", friends_empty: "Пока никого — стань первым!",
@@ -147,19 +154,19 @@
       reminders_title: "⏰ Напоминания", rem_ph: "Текст напоминания…", rem_dur_ph: "10м",
       rem_add: "Напоминание", rem_empty: "Напоминаний нет", rem_bad: "Не понял время — например 10м, 1ч30м",
       rem_limit: "Больше 10 напоминаний нельзя", rem_hint: "Время: 30с, 10м, 2ч, 1д. Придёт в этот чат.",
-      buy_title: "⭐ Купить запросы", buy_disabled: "Пополнение сейчас отключено.",
-      buy_balance: "Твой запас: {n} запросов", buy_packages: "Готовые наборы", pkg_requests: "запросов",
+      buy_title: "⭐ Пополнить баланс", buy_disabled: "Пополнение сейчас отключено.",
+      buy_balance: "Баланс: {n}", buy_packages: "Готовые наборы", pkg_credit: "на баланс",
       buy_custom: "Своя сумма", buy_stars_ph: "Звёзд", buy_button: "Купить",
-      buy_models: "Модели ИИ", buy_owned: "Куплено", buy_rate: "Курс: 1 ⭐ = {rate} запросов",
+      buy_models: "Модели ИИ", buy_owned: "Куплено", buy_rate: "Курс: 1 ⭐ = {rate} на баланс",
+      buy_credit_preview: "{stars} ⭐ → {amount} на баланс",
       support_title: "💎 Поддержать автора", support_short: "Поддержать",
-      support_hint: "Отправь любую сумму GRAM на кошелёк ниже — это благодарность автору. Запросы за донат не начисляются.",
+      support_hint: "Отправь любую сумму GRAM на кошелёк ниже — это благодарность автору. Баланс за донат не пополняется.",
       support_address: "Кошелёк",
       support_copy: "Копировать", support_copied: "Скопировано",
       support_note: "В кошельке выбери токен GRAM и отправь любую сумму на этот адрес.",
       promo_title: "🎟 Промокод", promo_ph: "Код", promo_apply: "Активировать",
-      promo_hint: "Введи код — запросы и генерации зачислятся сразу.",
-      promo_ok: "🎉 +{n} запросов", promo_ok_img: "🎉 Генерации картинок: +{n}",
-      promo_ok_both: "🎉 +{r} запросов · +{i} 🖼",
+      promo_hint: "Введи код — внутренний баланс пополнится сразу.",
+      promo_ok: "🎉 +{n} на баланс",
       promo_bad: "Такого промокода нет", promo_used: "Код уже активирован",
       promo_expired: "Срок действия кода истёк", promo_exhausted: "Код уже разобрали",
       promo_empty: "Введи промокод",
@@ -210,7 +217,15 @@
     uk: {
       home: "Кабінет", stats: "Статистика", tasks: "Задачі", games: "Ігри", friends: "Друзі", settings: "Налаштування", back: "Назад",
       hello: "Привіт, {name}!",
-      left: "Залишилось запитів", unlimited: "Без обмежень", today_used: "Сьогодні використано: {n}",
+      wallet_balance: "Внутрішній баланс", today_used: "Витрачено сьогодні: {n}",
+      wallet_terms: "Усім новим та наявним користувачам — {initial} внутрішніх доларів один раз. Баланс не згорає й не виводиться.",
+      wallet_prices: "Текстова відповідь ШІ — {text} · зображення — {image}.",
+      wallet_spent: "Витрачено загалом", wallet_spent_today: "Витрачено сьогодні",
+      wallet_initial: "Стартовий баланс один раз", wallet_text_cost: "Ціна відповіді ШІ", wallet_image_cost: "Ціна зображення",
+      wallet_grant: "💵 Поповнити баланс", wallet_grant_all: "🎁 Поповнити всім",
+      wallet_grant_all_hint: "Сума у внутрішніх доларах кожному активному користувачеві.",
+      wallet_amount_ph: "Сума в доларах, наприклад 1.25", wallet_invalid_amount: "Введи суму в доларах, наприклад 1.25",
+      wallet_grant_button: "Нарахувати", wallet_credited: "Зараховано на баланс", wallet_billing: "Внутрішні долари",
       bonus_title: "🎁 Бонус дня", bonus_claim: "Забрати бонус",
       bonus_claimed: "Бонус отримано: +{amount}", bonus_already: "Бонус дня вже отримано",
       bonus_streak: "Серія: {n} дн. підряд",
@@ -218,10 +233,9 @@
       model: "Модель ШІ", style: "Стиль відповідей", model_hint: "Модель змінюється в боті командою /model.",
       tile_history: "Історія", tile_tools: "Інструменти", tile_buy: "Купити",
       stat_today: "Запитів сьогодні", stat_total: "Усього запитів", stat_left: "Залишилось",
-      stat_bonus: "Бонусних запитів", stat_streak: "Серія бонусів", stat_invites: "Запрошено друзів",
-      stat_images: "Бонусних картинок", days: "дн.",
+      stat_streak: "Серія бонусів", stat_invites: "Запрошено друзів", days: "дн.",
       friends_title: "👥 Запрошуй друзів",
-      friends_hint: "За кожного нового друга: тобі +{reward}, другу +{friend} запитів.",
+      friends_hint: "За кожного нового друга: тобі +{reward}, другу +{friend} на внутрішній баланс.",
       friends_link: "Твоє посилання", copy: "Скопіювати", copied: "Посилання скопійовано",
       share: "Поділитися", friends_count: "Уже запрошено: {n}",
       friends_top: "Топ запрошуючих", friends_empty: "Поки нікого — стань першим!",
@@ -244,19 +258,19 @@
       reminders_title: "⏰ Нагадування", rem_ph: "Текст нагадування…", rem_dur_ph: "10х",
       rem_add: "Нагадування", rem_empty: "Нагадувань немає", rem_bad: "Не зрозумів час — наприклад 10х, 1г30х",
       rem_limit: "Більше 10 нагадувань не можна", rem_hint: "Час: 30с, 10х, 2г, 1д. Прийде в цей чат.",
-      buy_title: "⭐ Купити запити", buy_disabled: "Поповнення зараз вимкнене.",
-      buy_balance: "Твій запас: {n} запитів", buy_packages: "Готові набори", pkg_requests: "запитів",
+      buy_title: "⭐ Поповнити баланс", buy_disabled: "Поповнення зараз вимкнене.",
+      buy_balance: "Баланс: {n}", buy_packages: "Готові набори", pkg_credit: "на баланс",
       buy_custom: "Своя сума", buy_stars_ph: "Зірок", buy_button: "Купити",
-      buy_models: "Моделі ШІ", buy_owned: "Куплено", buy_rate: "Курс: 1 ⭐ = {rate} запитів",
+      buy_models: "Моделі ШІ", buy_owned: "Куплено", buy_rate: "Курс: 1 ⭐ = {rate} на баланс",
+      buy_credit_preview: "{stars} ⭐ → {amount} на баланс",
       support_title: "💎 Підтримати автора", support_short: "Підтримати",
-      support_hint: "Надішли будь-яку суму GRAM на гаманець нижче — це подяка автору. Запити за донат не нараховуються.",
+      support_hint: "Надішли будь-яку суму GRAM на гаманець нижче — це подяка автору. Баланс за донат не поповнюється.",
       support_address: "Гаманець",
       support_copy: "Копіювати", support_copied: "Скопійовано",
       support_note: "У гаманці вибери токен GRAM і надішли будь-яку суму на цю адресу.",
       promo_title: "🎟 Промокод", promo_ph: "Код", promo_apply: "Активувати",
-      promo_hint: "Введи код — запити й генерації нарахуються одразу.",
-      promo_ok: "🎉 +{n} запитів", promo_ok_img: "🎉 Генерації зображень: +{n}",
-      promo_ok_both: "🎉 +{r} запитів · +{i} 🖼",
+      promo_hint: "Введи код — внутрішній баланс поповниться одразу.",
+      promo_ok: "🎉 +{n} на баланс",
       promo_bad: "Такого промокоду немає", promo_used: "Код уже активовано",
       promo_expired: "Термін дії коду минув", promo_exhausted: "Код уже розібрали",
       promo_empty: "Введи промокод",
@@ -307,7 +321,15 @@
     be: {
       home: "Кабінет", stats: "Статыстыка", tasks: "Задачы", tasks: "Задачы", games: "Гульні", friends: "Сябры", settings: "Налады", back: "Назад",
       hello: "Прывітанне, {name}!",
-      left: "Засталося запытаў", unlimited: "Без абмежаванняў", today_used: "Сёння выкарыстана: {n}",
+      wallet_balance: "Унутраны баланс", today_used: "Выдаткавана сёння: {n}",
+      wallet_terms: "Усім новым і існуючым карыстальнікам — {initial} унутраных долараў адзін раз. Баланс не згарае і не выводзіцца.",
+      wallet_prices: "Тэкставы адказ ШІ — {text} · малюнак — {image}.",
+      wallet_spent: "Выдаткавана ўсяго", wallet_spent_today: "Выдаткавана сёння",
+      wallet_initial: "Стартавы баланс адзін раз", wallet_text_cost: "Кошт адказу ШІ", wallet_image_cost: "Кошт малюнка",
+      wallet_grant: "💵 Папоўніць баланс", wallet_grant_all: "🎁 Папоўніць усім",
+      wallet_grant_all_hint: "Сума ва ўнутраных доларах кожнаму актыўнаму карыстальніку.",
+      wallet_amount_ph: "Сума ў доларах, напрыклад 1.25", wallet_invalid_amount: "Увядзі суму ў доларах, напрыклад 1.25",
+      wallet_grant_button: "Налічыць", wallet_credited: "Залічана на баланс", wallet_billing: "Унутраныя долары",
       bonus_title: "🎁 Бонус дня", bonus_claim: "Забраць бонус",
       bonus_claimed: "Бонус атрыманы: +{amount}", bonus_already: "Бонус дня ўжо атрыманы",
       bonus_streak: "Серыя: {n} дз. запар",
@@ -315,10 +337,9 @@
       model: "Мадэль ШІ", style: "Стыль адказаў", model_hint: "Мадэль змяняецца ў боце камандай /model.",
       tile_history: "Гісторыя", tile_tools: "Інструменты", tile_buy: "Купіць",
       stat_today: "Запытаў сёння", stat_total: "Усяго запытаў", stat_left: "Засталося",
-      stat_bonus: "Бонусных запытаў", stat_streak: "Серыя бонусаў", stat_invites: "Запрошана сяброў",
-      stat_images: "Бонусных малюнкаў", days: "дз.",
+      stat_streak: "Серыя бонусаў", stat_invites: "Запрошана сяброў", days: "дз.",
       friends_title: "👥 Запрашай сяброў",
-      friends_hint: "За кожнага новага сябра: табе +{reward}, сябру +{friend} запытаў.",
+      friends_hint: "За кожнага новага сябра: табе +{reward}, сябру +{friend} на ўнутраны баланс.",
       friends_link: "Тваё спасылка", copy: "Скапіраваць", copied: "Спасылка скапіравана",
       share: "Падзяліцца", friends_count: "Ужо запрошана: {n}",
       friends_top: "Топ запрашальнікаў", friends_empty: "Пакуль нікога — стань першым!",
@@ -341,19 +362,19 @@
       reminders_title: "⏰ Напаміны", rem_ph: "Тэкст напаміну…", rem_dur_ph: "10х",
       rem_add: "Напамін", rem_empty: "Напамінаў няма", rem_bad: "Не зразумеў час — напрыклад 10х, 1г30х",
       rem_limit: "Больш за 10 напамінаў нельга", rem_hint: "Час: 30с, 10х, 2г, 1д. Прыйдзе ў гэты чат.",
-      buy_title: "⭐ Купіць запыты", buy_disabled: "Папаўненне зараз выключана.",
-      buy_balance: "Твой запас: {n} запытаў", buy_packages: "Гатовыя наборы", pkg_requests: "запытаў",
+      buy_title: "⭐ Папоўніць баланс", buy_disabled: "Папаўненне зараз выключана.",
+      buy_balance: "Баланс: {n}", buy_packages: "Гатовыя наборы", pkg_credit: "на баланс",
       buy_custom: "Свая сума", buy_stars_ph: "Зорак", buy_button: "Купіць",
-      buy_models: "Мадэлі ШІ", buy_owned: "Куплена", buy_rate: "Курс: 1 ⭐ = {rate} запытаў",
+      buy_models: "Мадэлі ШІ", buy_owned: "Куплена", buy_rate: "Курс: 1 ⭐ = {rate} на баланс",
+      buy_credit_preview: "{stars} ⭐ → {amount} на баланс",
       support_title: "💎 Падтрымаць аўтара", support_short: "Падтрымаць",
-      support_hint: "Адпраў любую суму GRAM на кашалёк ніжэй — гэта падзяка аўтару. Запыты за донат не налічваюцца.",
+      support_hint: "Адпраў любую суму GRAM на кашалёк ніжэй — гэта падзяка аўтару. Баланс за донат не папаўняецца.",
       support_address: "Кашалёк",
       support_copy: "Капіяваць", support_copied: "Скапіявана",
       support_note: "У кашальку выберы токен GRAM і адпраў любую суму на гэты адрас.",
       promo_title: "🎟 Промокод", promo_ph: "Код", promo_apply: "Актываваць",
-      promo_hint: "Увядзі код — запыты і генерацыі налічацца адразу.",
-      promo_ok: "🎉 +{n} запытаў", promo_ok_img: "🎉 Генерацыі малюнкаў: +{n}",
-      promo_ok_both: "🎉 +{r} запытаў · +{i} 🖼",
+      promo_hint: "Увядзі код — унутраны баланс папоўніцца адразу.",
+      promo_ok: "🎉 +{n} на баланс",
       promo_bad: "Такога промокода няма", promo_used: "Код ужо актываваны",
       promo_expired: "Тэрмін дзеяння кода скончыўся", promo_exhausted: "Код ужо разабралі",
       promo_empty: "Увядзі промокод",
@@ -404,7 +425,15 @@
     en: {
       home: "Home", stats: "Stats", tasks: "Tasks", tasks: "Tasks", games: "Games", friends: "Friends", settings: "Settings", back: "Back",
       hello: "Hi, {name}!",
-      left: "Requests left", unlimited: "Unlimited", today_used: "Used today: {n}",
+      wallet_balance: "Internal balance", today_used: "Spent today: {n}",
+      wallet_terms: "Every new and existing user receives {initial} in internal dollars once. Credit never expires and cannot be withdrawn.",
+      wallet_prices: "AI text reply: {text} · image: {image}.",
+      wallet_spent: "Total spent", wallet_spent_today: "Spent today",
+      wallet_initial: "One-time starting credit", wallet_text_cost: "AI text price", wallet_image_cost: "Image price",
+      wallet_grant: "💵 Add balance", wallet_grant_all: "🎁 Add balance for everyone",
+      wallet_grant_all_hint: "Internal dollars to add for each active user.",
+      wallet_amount_ph: "Dollars, e.g. 1.25", wallet_invalid_amount: "Enter an amount in dollars, e.g. 1.25",
+      wallet_grant_button: "Add credit", wallet_credited: "Wallet credit sold", wallet_billing: "Internal dollars",
       bonus_title: "🎁 Daily bonus", bonus_claim: "Claim bonus",
       bonus_claimed: "Bonus claimed: +{amount}", bonus_already: "Today's bonus is already claimed",
       bonus_streak: "Streak: {n} day(s)",
@@ -412,10 +441,9 @@
       model: "AI model", style: "Answer style", model_hint: "Change the model in the bot with /model.",
       tile_history: "History", tile_tools: "Tools", tile_buy: "Buy",
       stat_today: "Requests today", stat_total: "Total requests", stat_left: "Left",
-      stat_bonus: "Bonus requests", stat_streak: "Bonus streak", stat_invites: "Friends invited",
-      stat_images: "Bonus images", days: "d",
+      stat_streak: "Bonus streak", stat_invites: "Friends invited", days: "d",
       friends_title: "👥 Invite friends",
-      friends_hint: "For each new friend: you get +{reward}, your friend gets +{friend} requests.",
+      friends_hint: "For each new friend: +{reward} to your internal balance and +{friend} to your friend's balance.",
       friends_link: "Your link", copy: "Copy", copied: "Link copied",
       share: "Share", friends_count: "Invited so far: {n}",
       friends_top: "Top inviters", friends_empty: "Nobody yet — be the first!",
@@ -438,19 +466,19 @@
       reminders_title: "⏰ Reminders", rem_ph: "Reminder text…", rem_dur_ph: "10m",
       rem_add: "Reminder", rem_empty: "No reminders", rem_bad: "Couldn't read the time — e.g. 10m, 1h30m",
       rem_limit: "No more than 10 reminders", rem_hint: "Time: 30s, 10m, 2h, 1d. Delivered to this chat.",
-      buy_title: "⭐ Buy requests", buy_disabled: "Top-ups are disabled right now.",
-      buy_balance: "Your balance: {n} requests", buy_packages: "Ready packages", pkg_requests: "requests",
+      buy_title: "⭐ Add balance", buy_disabled: "Top-ups are disabled right now.",
+      buy_balance: "Balance: {n}", buy_packages: "Ready packages", pkg_credit: "wallet credit",
       buy_custom: "Custom amount", buy_stars_ph: "Stars", buy_button: "Buy",
-      buy_models: "AI models", buy_owned: "Owned", buy_rate: "Rate: 1 ⭐ = {rate} requests",
+      buy_models: "AI models", buy_owned: "Owned", buy_rate: "Rate: 1 ⭐ = {rate} wallet credit",
+      buy_credit_preview: "{stars} ⭐ → {amount} wallet credit",
       support_title: "💎 Support the author", support_short: "Support",
-      support_hint: "Send any amount of GRAM to the wallet below — it is a thank-you to the author. Donations do not add requests.",
+      support_hint: "Send any amount of GRAM to the wallet below — it is a thank-you to the author. Donations do not add wallet credit.",
       support_address: "Wallet",
       support_copy: "Copy", support_copied: "Copied",
       support_note: "In your wallet pick the GRAM token and send any amount to this address.",
       promo_title: "🎟 Promo code", promo_ph: "Code", promo_apply: "Activate",
-      promo_hint: "Enter the code — requests and generations are added instantly.",
-      promo_ok: "🎉 +{n} requests", promo_ok_img: "🎉 Image generations: +{n}",
-      promo_ok_both: "🎉 +{r} requests · +{i} 🖼",
+      promo_hint: "Enter the code to add internal wallet credit instantly.",
+      promo_ok: "🎉 +{n} wallet credit",
       promo_bad: "No such promo code", promo_used: "Code already activated",
       promo_expired: "Code has expired", promo_exhausted: "Code is used up",
       promo_empty: "Enter a promo code",
@@ -579,14 +607,15 @@
     return value;
   }
 
-  function countUp(el, target, duration) {
+  function countUp(el, target, duration, formatter) {
     if (!el || isNaN(target) || target <= 0) return;
     var start = performance.now();
     function step(now) {
       var elapsed = now - start;
       var progress = Math.min(1, elapsed / duration);
       var eased = 1 - Math.pow(1 - progress, 3);
-      el.textContent = Math.round(target * eased);
+      var value = Math.round(target * eased);
+      el.textContent = formatter ? formatter(value) : value;
       if (progress < 1) requestAnimationFrame(step);
     }
     requestAnimationFrame(step);
@@ -622,6 +651,34 @@
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
+  }
+
+  function money(cents) {
+    var value = Math.round(Number(cents) || 0);
+    return (value < 0 ? "-$" : "$") + (Math.abs(value) / 100).toFixed(2);
+  }
+
+  function updateWallet(wallet) {
+    if (!wallet) return;
+    if (state.me) state.me.wallet = wallet;
+    if (state.buy) state.buy.wallet = wallet;
+  }
+
+  function walletNotes(wallet) {
+    wallet = wallet || {};
+    return '<div class="wallet-prices">' + esc(t("wallet_prices", {
+      text: money(wallet.text_cost_cents), image: money(wallet.image_cost_cents)
+    })) + '</div><div class="muted wallet-terms">' + esc(t("wallet_terms", {
+      initial: money(wallet.initial_cents)
+    })) + "</div>";
+  }
+
+  function walletCard(wallet) {
+    wallet = wallet || {};
+    return '<div class="card wallet-card"><div class="row"><div><div class="row-sub">' +
+      esc(t("wallet_balance")) + '</div><div class="wallet-amount">' +
+      esc(money(wallet.balance_cents)) + '</div></div></div><div class="row-sub">' +
+      esc(t("today_used", { n: money(wallet.spent_today_cents) })) + "</div>" + walletNotes(wallet) + "</div>";
   }
 
   function toast(text) {
@@ -772,7 +829,6 @@
       return Math.max(0, me.gamification.xp);
     }
     var xp = (me.total_requests || 0) * 10;
-    xp += (me.bonus_requests || 0) * 5;
     xp += (me.invites || 0) * 40;
     xp += (me.bonus_streak || 0) * 20;
     return Math.max(0, xp);
@@ -842,8 +898,10 @@
     var name = (me.user.first_name || me.user.username || "").trim();
     var lvl = levelInfo(xpOf(me));
     var ch = challengeOf(me);
-    var usedPct = (me.unlimited || !me.daily_limit) ? 100
-      : Math.max(4, Math.min(100, Math.round((me.used_today / (me.used_today + Math.max(1, me.remaining))) * 100)));
+    var wallet = me.wallet || {};
+    var balance = Number(wallet.balance_cents) || 0;
+    var balancePct = Math.max(0, Math.min(100, Math.round(balance /
+      Math.max(1, balance + (Number(wallet.spent_cents) || 0)) * 100)));
 
     var tiles = '<div class="tiles">' +
       '<button class="tile" data-action="open" data-value="history">' +
@@ -865,7 +923,7 @@
       bonus = '<button class="btn" data-action="claim"' + (state.busy ? " disabled" : "") +
         ">" + esc(t("bonus_claim")) + "</button>" +
         '<div class="muted center" style="margin-top:8px">' +
-        esc(t("bonus_hint", { max: me.bonus_max })) + "</div>";
+        esc(t("bonus_hint", { max: money(me.bonus_max_cents) })) + "</div>";
     }
 
     var challenge =
@@ -886,15 +944,17 @@
       '<div class="hero-label">' + esc(t("hello", { name: name })) + "</div>" +
       '<span class="hero-chip" data-action="tab" data-value="profile" role="button" tabindex="0">⚡ ' + esc(t("level", { n: lvl.level })) + "</span>" +
       "</div>" +
-      '<div class="value">' + (me.unlimited ? "∞" : esc(me.remaining)) + "</div>" +
-      '<div class="sub">' + (me.unlimited ? esc(t("unlimited")) : esc(t("left"))) + "</div>" +
-      '<div class="hero-bar"><span style="width:' + usedPct + '%"></span></div>' +
+      '<div class="value wallet-value">' + esc(money(balance)) + "</div>" +
+      '<div class="sub">' + esc(t("wallet_balance")) + "</div>" +
+      '<div class="hero-bar"><span style="width:' + balancePct + '%"></span></div>' +
+      '<div class="row-sub">' + esc(t("today_used", { n: money(wallet.spent_today_cents) })) + "</div>" +
       '<div class="hero-foot">' +
       '<span>🔥 ' + esc(t("streak_days", { n: me.bonus_streak })) + "</span>" +
       '<span>🏅 ' + esc(rankOf(lvl.level)) + "</span>" +
       "</div>" +
       "</div>" +
       tiles +
+      '<div class="card wallet-card">' + walletNotes(wallet) + "</div>" +
       challenge +
       "<h2>" + esc(t("bonus_title")) + "</h2>" +
       '<div class="card">' + bonus + "</div>" +
@@ -912,10 +972,11 @@
       "</div></div>";
 
     // Анимация счётчика в герое (только один раз за сессию)
-    if (!state._heroAnimated && !me.unlimited && me.remaining > 0) {
+    if (!state._heroAnimated && balance > 0) {
+      state._heroAnimated = true;
       setTimeout(function () {
         var el = document.querySelector(".hero .value");
-        if (el) { countUp(el, me.remaining, 900); state._heroAnimated = true; }
+        if (el && state.me && state.me.wallet.balance_cents === balance) countUp(el, balance, 900, money);
       }, 120);
     }
   }
@@ -984,6 +1045,7 @@
       '<div class="pmeta"><b>' + esc(me.invites) + "</b><span>" + esc(t("stat_invites")) + "</span></div>" +
       "</div></div>" +
 
+      walletCard(me.wallet) +
       '<div class="streak-card">' +
       '<div class="streak-ico">🔥</div>' +
       '<div class="streak-body"><div class="row-title">' + esc(t("streak_title")) + "</div>" +
@@ -1052,18 +1114,21 @@
 
   function renderStats() {
     var me = state.me;
-    var left = me.unlimited ? "∞" : me.remaining;
+    var wallet = me.wallet || {};
     view.innerHTML =
       "<h1>" + esc(t("stats")) + "</h1>" +
       '<div class="grid">' +
       statCard(me.used_today, t("stat_today")) +
       statCard(me.total_requests, t("stat_total")) +
-      statCard(left, t("stat_left")) +
-      statCard(me.bonus_requests, t("stat_bonus")) +
+      statCard(money(wallet.balance_cents), t("wallet_balance")) +
+      statCard(money(wallet.spent_today_cents), t("wallet_spent_today")) +
+      statCard(money(wallet.spent_cents), t("wallet_spent")) +
+      statCard(money(wallet.initial_cents), t("wallet_initial")) +
       statCard(me.bonus_streak + " " + t("days"), t("stat_streak")) +
       statCard(me.invites, t("stat_invites")) +
-      statCard(me.image_credits, t("stat_images")) +
-      "</div>";
+      statCard(money(wallet.text_cost_cents), t("wallet_text_cost")) +
+      statCard(money(wallet.image_cost_cents), t("wallet_image_cost")) +
+      '</div><div class="card wallet-card">' + walletNotes(wallet) + "</div>";
   }
 
   function renderFriends(withBack) {
@@ -1080,7 +1145,9 @@
     view.innerHTML =
       (withBack ? subHeader(t("friends_title")) : "<h1>" + esc(t("friends_title")) + "</h1>") +
       '<div class="card">' +
-      '<div class="muted">' + esc(t("friends_hint", { reward: me.invite_reward, friend: me.invited_reward })) + "</div>" +
+      '<div class="muted">' + esc(t("friends_hint", {
+        reward: money(me.invite_reward_cents), friend: money(me.invited_reward_cents)
+      })) + "</div>" +
       '<div class="muted" style="margin:12px 0 6px">' + esc(t("friends_link")) + "</div>" +
       '<div class="link-box"><code>' + esc(me.invite_link || "—") + "</code></div>" +
       '<button class="btn" data-action="copy" style="margin-top:12px">📋 ' + esc(t("copy")) + "</button>" +
@@ -1161,7 +1228,7 @@
   // как повернуть куб, чтобы нужная грань смотрела на игрока
   var DICE_ROT = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
   var SLOT_SYMBOLS = ["🍒", "🍋", "🍊", "🍇", "⭐", "💎", "7️⃣"];
-  var WHEEL_PRIZES = ["🎁 +5", "⭐ Удача", "🍀 Клевер", "💎 Алмаз", "🔥 Огонь", "🌈 Радуга", "🎯 Точка", "🍕 Пицца", "🚀 Ракета", "👑 Корона"];
+  var WHEEL_PRIZES = ["🎁 Подарок", "⭐ Удача", "🍀 Клевер", "💎 Алмаз", "🔥 Огонь", "🌈 Радуга", "🎯 Точка", "🍕 Пицца", "🚀 Ракета", "👑 Корона"];
   var WHEEL_COLORS = ["#6366f1", "#8b5cf6", "#ec4899", "#f43f5e", "#f59e0b", "#fbbf24", "#10b981", "#14b8a6", "#22d3ee", "#3b82f6"];
   // Раскраска: неверный цвет не закрашивает клетку, а подсвечивает её красным.
   var PAINT_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#f59e0b"];
@@ -1900,8 +1967,9 @@
       return;
     }
     var data = state.buy;
+    var wallet = (state.me && state.me.wallet) || data.wallet || {};
     if (!data.enabled) {
-      view.innerHTML = subHeader(t("buy_title")) +
+      view.innerHTML = subHeader(t("buy_title")) + walletCard(wallet) +
         '<div class="card center"><div style="font-size:36px">⭐</div>' +
         '<div class="muted">' + esc(t("buy_disabled")) + "</div></div>";
       return;
@@ -1911,8 +1979,8 @@
       ? '<div class="pkgs">' + data.packages.map(function (p) {
           return '<button class="pkg" data-action="invoice" data-requests="' + p.requests +
             '" data-stars="' + p.stars + '">' +
-            '<span class="pkg-num">' + esc(p.requests) + "</span>" +
-            '<span class="pkg-sub">' + esc(t("pkg_requests")) + "</span>" +
+            '<span class="pkg-num">' + esc(money(p.credit_cents)) + "</span>" +
+            '<span class="pkg-sub">' + esc(t("pkg_credit")) + "</span>" +
             '<span class="pkg-star">' + esc(p.stars) + " ⭐</span></button>";
         }).join("") + "</div>"
       : "";
@@ -1947,15 +2015,17 @@
 
     view.innerHTML =
       subHeader(t("buy_title")) +
+      walletCard(wallet) +
       '<div class="card"><div class="row"><div class="row-title">' +
-      esc(t("buy_balance", { n: data.bonus })) + '</div></div><div class="muted">' +
-      esc(t("buy_rate", { rate: data.rate })) + "</div></div>" +
+      esc(t("buy_rate", { rate: money(data.credit_cents_per_star) })) + "</div></div></div>" +
       "<h2>" + esc(t("buy_packages")) + "</h2>" +
       '<div class="card">' + (packages || '<div class="empty">—</div>') + "</div>" +
       "<h2>" + esc(t("buy_custom")) + "</h2>" +
       '<div class="card"><div class="field"><input class="input" id="buy-stars" type="number" min="' +
       esc(data.min_stars) + '" max="' + esc(data.max_stars) + '" placeholder="' + esc(t("buy_stars_ph")) +
-      '"><button class="btn small" data-action="buy-custom">' + esc(t("buy_button")) + "</button></div></div>" +
+      '" inputmode="numeric" step="1"><button class="btn small" data-action="buy-custom">' + esc(t("buy_button")) + "</button></div>" +
+      '<div class="muted" id="buy-credit-preview">' +
+      esc(t("buy_rate", { rate: money(data.credit_cents_per_star) })) + "</div></div>" +
       supportBlock +
       (models ? "<h2>" + esc(t("buy_models")) + '</h2><div class="card">' + models + "</div>" : "");
 
@@ -2002,6 +2072,11 @@
   }
 
   function adminApply(screen, data) {
+    if (state.me && data) {
+      var ownCard = data.card && data.card.user;
+      if (ownCard && ownCard.id === state.me.user.id) updateWallet(ownCard.wallet);
+      else if (data.wallet_user_id === state.me.user.id) updateWallet(data.wallet);
+    }
     if (screen === "user") state.adminUser = data;
     else if (screen === "ticket") state.adminTicket = data;
     else state.adminData = data;
@@ -2155,10 +2230,11 @@
       "</div>";
 
     var gift = admin
-      ? "<h2>🎁 Подарить всем</h2>" +
-        '<div class="card"><div class="muted">Начислит бонусные запросы каждому пользователю.</div>' +
-        '<div class="field"><input class="input" id="admin-gift-count" type="number" min="1" max="10000" placeholder="Сколько запросов">' +
-        '<button class="btn small" data-action="admin-giftall">Выдать</button></div></div>'
+      ? "<h2>" + esc(t("wallet_grant_all")) + "</h2>" +
+        '<div class="card"><div class="muted">' + esc(t("wallet_grant_all_hint")) + "</div>" +
+        '<div class="field"><input class="input" id="admin-gift-count" type="number" inputmode="decimal" min="0.01" max="100" step="0.01" placeholder="' +
+        esc(t("wallet_amount_ph")) + '"><button class="btn small" data-action="admin-giftall">' +
+        esc(t("wallet_grant_button")) + "</button></div></div>"
       : "";
 
     view.innerHTML = adminHead("Админ-панель") +
@@ -2211,8 +2287,10 @@
       '<div class="card">' + top + "</div>" +
       "<h2>Сейчас</h2>" +
       '<div class="card"><div class="row"><div class="row-title">Модель</div><div class="admin-count">' +
-      esc(rt.model || "—") + '</div></div><div class="row"><div class="row-title">Лимит в день</div>' +
-      '<div class="admin-count">' + (rt.daily_limit > 0 ? rt.daily_limit : "∞") + "</div></div>" +
+      esc(rt.model || "—") + '</div></div><div class="row"><div class="row-title">' + esc(t("wallet_text_cost")) + "</div>" +
+      '<div class="admin-count">' + money((rt.billing || {}).text_cost_cents) + "</div></div>" +
+      '<div class="row"><div class="row-title">' + esc(t("wallet_image_cost")) + '</div><div class="admin-count">' +
+      money((rt.billing || {}).image_cost_cents) + "</div></div>" +
       '<div class="row"><div class="row-title">Контекст</div><div class="admin-count">' +
       (rt.max_context || 0) + "</div></div></div>";
   }
@@ -2261,7 +2339,7 @@
       var mark = m.owned ? "✅" : "⬜";
       if (m.free) {
         return '<div class="row"><div><div class="row-title">' + mark + " " + esc(m.title) +
-          '</div><div class="row-sub">бесплатная</div></div>' +
+          '</div><div class="row-sub">доступ без покупки</div></div>' +
           (m.chosen ? '<span class="admin-badge">выбрана</span>' : "") + "</div>";
       }
       return '<div class="row"><div><div class="row-title">' + mark + " " + esc(m.title) +
@@ -2281,10 +2359,12 @@
       esc(card.role_title || "обычный") + "</div></div>" +
       '<div class="row"><div class="row-title">Сегодня / всего</div><div class="admin-count">' +
       (u.used_today || 0) + " / " + (u.total_requests || 0) + "</div></div>" +
-      '<div class="row"><div class="row-title">Бонусные запросы</div><div class="admin-count">' +
-      (u.bonus_requests || 0) + "</div></div>" +
-      '<div class="row"><div class="row-title">Генерации картинок</div><div class="admin-count">' +
-      (u.image_credits || 0) + "</div></div>" +
+      '<div class="row"><div class="row-title">' + esc(t("wallet_balance")) + '</div><div class="admin-count">' +
+      money((u.wallet || {}).balance_cents) + "</div></div>" +
+      '<div class="row"><div class="row-title">' + esc(t("wallet_spent")) + '</div><div class="admin-count">' +
+      money((u.wallet || {}).spent_cents) + "</div></div>" +
+      '<div class="row"><div class="row-title">' + esc(t("wallet_spent_today")) + '</div><div class="admin-count">' +
+      money((u.wallet || {}).spent_today_cents) + "</div></div>" +
       '<div class="row"><div class="row-title">История</div><div class="admin-count">' +
       (u.history_len || 0) + " сообщений</div></div>" +
       '<div class="row"><div class="row-title">Подписка</div><div class="admin-count">' +
@@ -2296,13 +2376,10 @@
       (u.banned ? "0" : "1") + '">' + (u.banned ? "✅ Разбанить" : "🚫 Забанить") + "</button>" +
       '<button class="btn secondary" data-action="admin-user-reset">🧹 Сбросить контекст</button></div>' +
 
-      '<div class="card"><div class="row"><div class="row-title">⭐ Выдать запросы</div></div>' +
-      '<div class="field"><input class="input" id="admin-bonus" type="number" min="1" max="100000" placeholder="Сколько запросов">' +
-      '<button class="btn small" data-action="admin-user-bonus">Выдать</button></div></div>' +
-
-      '<div class="card"><div class="row"><div class="row-title">🖼 Выдать генерации</div></div>' +
-      '<div class="field"><input class="input" id="admin-images" type="number" min="1" max="10000" placeholder="Сколько генераций">' +
-      '<button class="btn small" data-action="admin-user-images">Выдать</button></div></div>' +
+      '<div class="card"><div class="row"><div class="row-title">' + esc(t("wallet_grant")) + "</div></div>" +
+      '<div class="field"><input class="input" id="admin-bonus" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" placeholder="' +
+      esc(t("wallet_amount_ph")) + '"><button class="btn small" data-action="admin-user-bonus">' +
+      esc(t("wallet_grant_button")) + "</button></div></div>" +
 
       (card.can_manage_roles && roleChips
         ? '<div class="card"><div class="row"><div class="row-title">👑 Роль</div></div>' +
@@ -2323,7 +2400,7 @@
       var what;
       if (p.kind === "sub") what = "💎 подписка · " + p.requests + " дн.";
       else if (p.kind === "model") what = "🧠 " + (p.model_title || p.model);
-      else what = "+" + p.requests + " запросов";
+      else what = "+" + money(p.credit_cents);
       return '<div class="item"><div class="body"><b>' + esc(what) + "</b>" +
         '<div class="when">' + esc(p.name) + " · " + (p.stars || 0) + " ⭐ · " +
         esc(when(p.created_at)) + (p.refunded ? " · ↩️ возвращён" : "") + "</div></div>" +
@@ -2335,7 +2412,7 @@
       '<div class="grid">' +
       statCard(s.count || 0, "платежей") +
       statCard(s.stars || 0, "звёзд") +
-      statCard(s.requests || 0, "продано") +
+      statCard(money(s.credit_cents), t("wallet_credited")) +
       "</div>" +
       "<h2>Последние</h2>" +
       '<div class="card">' + rows + "</div>";
@@ -2345,13 +2422,11 @@
     var d = state.adminData || { stats: {}, items: [] };
     var s = d.stats || {};
     var rows = (d.items || []).map(function (p) {
-      var reward = [];
-      if (p.requests) reward.push("+" + p.requests + " зап.");
-      if (p.image_credits) reward.push("+" + p.image_credits + " 🖼");
+      var reward = "+" + money(p.credit_cents);
       var limit = p.max_uses > 0 ? (p.uses + "/" + p.max_uses) : (p.uses + " без лимита");
       var expiry = p.expires_at ? ("до " + when(p.expires_at)) : "бессрочно";
       return '<div class="item"><div class="body"><b>' + esc(p.code) + "</b>" +
-        '<div class="when">' + esc(reward.join(" · ") || "—") + " · " + esc(limit) +
+        '<div class="when">' + esc(reward) + " · " + esc(limit) +
         " · " + esc(expiry) + (p.expired ? " · истёк" : "") + "</div></div>" +
         '<button class="chip admin-danger" data-action="admin-promo-del" data-value="' +
         esc(p.code) + '">🗑</button></div>';
@@ -2362,8 +2437,8 @@
       '</div><div class="row-sub">Активных: ' + (s.active || 0) + " · активаций: " + (s.uses || 0) +
       "</div></div></div>" +
       '<div class="field"><input class="input" id="admin-promo-code" placeholder="КОД" autocapitalize="characters"></div>' +
-      '<div class="field"><input class="input" id="admin-promo-req" type="number" min="0" placeholder="Запросы">' +
-      '<input class="input" id="admin-promo-img" type="number" min="0" placeholder="Картинки"></div>' +
+      '<div class="field"><input class="input" id="admin-promo-amount" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" placeholder="' +
+      esc(t("wallet_amount_ph")) + '"></div>' +
       '<div class="field"><input class="input" id="admin-promo-uses" type="number" min="0" placeholder="Лимит (0 — без)">' +
       '<input class="input" id="admin-promo-days" type="number" min="0" placeholder="Дней (0 — бессрочно)"></div>' +
       '<button class="btn" data-action="admin-promo-create">➕ Создать промокод</button></div>' +
@@ -2374,7 +2449,9 @@
   function renderAdminSettings() {
     var d = state.adminData || {};
     var s = d.settings || {};
-    var items = s.items || [];
+    var items = (s.items || []).filter(function (it) {
+      return it.key !== "daily_limit" && it.key !== "image_daily_limit";
+    });
     var rows = items.map(function (it) {
       var html = '<div class="admin-setting"><div class="row"><div><div class="row-title">' +
         esc(it.label) + '</div><div class="row-sub">' + esc(it.hint || "") + "</div></div>" +
@@ -2410,6 +2487,8 @@
       : "";
 
     view.innerHTML = adminHead("Настройки") + providerCard +
+      '<div class="card wallet-card"><div class="row-title">' + esc(t("wallet_billing")) + "</div>" +
+      walletNotes(s.billing) + "</div>" +
       '<div class="card"><div class="row"><div><div class="row-title">🔐 Гейт в чатах</div>' +
       '<div class="row-sub">' + (s.group_gate ? "включён" : "выключен") + "</div></div>" +
       '<button class="btn small secondary" data-action="admin-gate">' +
@@ -2700,6 +2779,7 @@
     state.fatal = null;
     return api("me").then(function (data) {
       state.me = data;
+      updateWallet(data.wallet);
       if (!state._langReady) { state.lang = data.lang || state.lang; state._langReady = true; }
       state.paywall = null;
       if (state.tab === "friends" && state.top == null) return loadTop();
@@ -2730,7 +2810,7 @@
     } else if (name === "tools" && state.tools === null) {
       ensureTools();
     } else if (name === "buy" && state.buy === null) {
-      api("buy").then(function (data) { state.buy = data; }).catch(function () {
+      api("buy").then(function (data) { state.buy = data; updateWallet(data.wallet); }).catch(function () {
         toast(t("error_text"));
       }).then(render);
     } else if (name === "friends" && state.top == null) {
@@ -2757,14 +2837,14 @@
     state.busy = true;
     render();
     api("bonus").then(function (data) {
+      updateWallet(data.wallet);
       if (state.me) {
-        state.me.remaining = data.remaining;
-        state.me.bonus_requests = data.bonus_requests;
         state.me.bonus_streak = data.streak;
         state.me.bonus_claimed_today = true;
+        if (data.bonus_max_cents != null) state.me.bonus_max_cents = data.bonus_max_cents;
         if (data.gamification) state.me.gamification = data.gamification;
       }
-      toast(data.claimed ? t("bonus_claimed", { amount: data.amount }) : t("bonus_already"));
+      toast(data.claimed ? t("bonus_claimed", { amount: money(data.amount_cents) }) : t("bonus_already"));
       haptic(data.claimed ? "success" : "warning");
       if (data.claimed) confetti(window.innerWidth/2, window.innerHeight/3);
 
@@ -2846,13 +2926,14 @@
 
   function pay(payload) {
     api("invoice", payload).then(function (data) {
+      updateWallet(data.wallet);
       if (!data.url) throw new Error("no_url");
       if (tg && tg.openInvoice) {
         tg.openInvoice(data.url, function (status) {
           if (status === "paid") {
             toast(t("paid"));
             haptic("success");
-            load().then(function () { if (state.screen === "buy") refreshBuy(); });
+            load().then(function () { if (state.screen === "buy") refreshBuy(); else render(); });
           } else if (status === "failed") {
             toast(t("pay_failed"));
             haptic("error");
@@ -2869,7 +2950,7 @@
 
   function refreshBuy() {
     state.buy = null;
-    return api("buy").then(function (data) { state.buy = data; }).catch(function () {})
+    return api("buy").then(function (data) { state.buy = data; updateWallet(data.wallet); }).catch(function () {})
       .then(render);
   }
 
@@ -2912,9 +2993,11 @@
   }
 
   function buyCustom() {
-    var stars = parseInt(val("buy-stars"), 10);
+    var stars = Number(val("buy-stars"));
     var buy = state.buy || {};
-    if (!stars || !buy.rate) { toast(t("pay_failed")); return; }
+    if (!Number.isInteger(stars) || stars < buy.min_stars || stars > buy.max_stars || !buy.rate) {
+      toast(t("pay_failed")); return;
+    }
     pay({ stars: stars, requests: stars * buy.rate });
   }
 
@@ -2922,6 +3005,7 @@
     var code = (val("promo-input") || "").trim();
     if (!code) { toast(t("promo_empty")); return; }
     api("promo", { code: code }).then(function (res) {
+      if (res) updateWallet(res.wallet);
       if (!res || res.status !== "ok") {
         var map = {
           used: "promo_used", expired: "promo_expired",
@@ -2930,15 +3014,7 @@
         toast(t(map[res && res.status] || "promo_bad"));
         return;
       }
-      if (state.me) {
-        state.me.bonus_requests = res.balance;
-        state.me.image_credits = res.image_balance;
-      }
-      var reqs = res.requests || 0;
-      var imgs = res.image_credits || 0;
-      if (reqs && imgs) toast(t("promo_ok_both", { r: reqs, i: imgs }));
-      else if (reqs) toast(t("promo_ok", { n: reqs }));
-      else toast(t("promo_ok_img", { n: imgs }));
+      toast(t("promo_ok", { n: money(res.credit_cents) }));
       render();
     }).catch(function () {
       toast(t("promo_bad"));
@@ -3113,16 +3189,10 @@
       if (resetId) adminMutate("user.reset", { id: resetId }, "user");
     } else if (action === "admin-user-bonus") {
       var bonusId = state.adminUser && state.adminUser.card ? state.adminUser.card.user.id : 0;
-      var bonusCount = parseInt(val("admin-bonus"), 10);
+      var bonusAmount = val("admin-bonus").trim();
       if (!bonusId) return;
-      if (!bonusCount || bonusCount < 1) { toast("Введи число запросов"); return; }
-      adminMutate("user.bonus", { id: bonusId, count: bonusCount }, "user");
-    } else if (action === "admin-user-images") {
-      var imgId = state.adminUser && state.adminUser.card ? state.adminUser.card.user.id : 0;
-      var imgCount = parseInt(val("admin-images"), 10);
-      if (!imgId) return;
-      if (!imgCount || imgCount < 1) { toast("Введи число генераций"); return; }
-      adminMutate("user.images", { id: imgId, count: imgCount }, "user");
+      if (!bonusAmount) { toast(t("wallet_invalid_amount")); return; }
+      adminMutate("user.balance", { id: bonusId, amount: bonusAmount }, "user");
     } else if (action === "admin-user-role") {
       var roleId = state.adminUser && state.adminUser.card ? state.adminUser.card.user.id : 0;
       if (roleId) adminMutate("user.role", { id: roleId, role: value }, "user");
@@ -3141,8 +3211,7 @@
     } else if (action === "admin-promo-create") {
       adminMutate("promo.create", {
         code: val("admin-promo-code"),
-        requests: parseInt(val("admin-promo-req"), 10) || 0,
-        images: parseInt(val("admin-promo-img"), 10) || 0,
+        amount: val("admin-promo-amount"),
         max_uses: parseInt(val("admin-promo-uses"), 10) || 0,
         days: parseInt(val("admin-promo-days"), 10) || 0
       }, "promos");
@@ -3245,16 +3314,25 @@
     } else if (action === "admin-leak-del") {
       adminMutate("leak.delete", { id: parseInt(value, 10) }, "leaks");
     } else if (action === "admin-giftall") {
-      var giftCount = parseInt(val("admin-gift-count"), 10);
-      if (!giftCount || giftCount < 1) { toast("Введи число запросов"); return; }
-      adminApi("giftall", { count: giftCount }).then(function (data) {
+      var giftAmount = val("admin-gift-count").trim();
+      if (!giftAmount) { toast(t("wallet_invalid_amount")); return; }
+      adminApi("giftall", { amount: giftAmount }).then(function (data) {
         toast(data.notice || "Готово");
-        adminGo("dash");
+        load().then(function () { adminGo("dash"); });
       }).catch(function (err) { toast(err.message || t("error_text")); });
     }
   });
 
   document.addEventListener("keydown", onEnter);
+  document.addEventListener("input", function (event) {
+    if (!event.target || event.target.id !== "buy-stars") return;
+    var preview = document.getElementById("buy-credit-preview");
+    var stars = Number(event.target.value);
+    var buy = state.buy || {};
+    if (preview) preview.textContent = Number.isInteger(stars) && stars >= buy.min_stars && stars <= buy.max_stars
+      ? t("buy_credit_preview", { stars: stars, amount: money(stars * buy.credit_cents_per_star) })
+      : t("buy_rate", { rate: money(buy.credit_cents_per_star) });
+  });
 
   // ---------------------------------------------------------------- эффекты
   (function initFx() {

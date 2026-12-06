@@ -1,4 +1,4 @@
-"""Пополнение запросов за Telegram Stars (XTR): наборы, своя сумма, условия, поддержка."""
+"""Пополнение внутреннего баланса за Telegram Stars (XTR)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,15 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from config import Settings
+from config import DEFAULT_TERMS, Settings
+from billing import (
+    IMAGE_COST_CENTS,
+    INITIAL_BALANCE_CENTS,
+    REQUEST_CREDIT_CENTS,
+    TEXT_COST_CENTS,
+    format_usd,
+)
+from i18n import normalize_lang, t
 import models as model_catalog
 from roles import ROLE_ADMIN, staff_ids
 from runtime import Runtime, load_runtime
@@ -86,10 +94,19 @@ def is_valid_offer(runtime: Runtime, requests: int, stars: int) -> bool:
 
 
 # --------------------------------------------------------------------------- тексты
-def render_terms(settings: Settings, runtime: Runtime) -> str:
+def render_terms(settings: Settings, runtime: Runtime, lang: str = "ru") -> str:
+    if settings.terms_text == DEFAULT_TERMS:
+        return t(
+            lang, "pay.terms", bot=escape(settings.bot_name),
+            initial=format_usd(INITIAL_BALANCE_CENTS),
+            rate=format_usd(runtime.star_rate * REQUEST_CREDIT_CENTS),
+            text_cost=format_usd(TEXT_COST_CENTS), image_cost=format_usd(IMAGE_COST_CENTS),
+        )
     return (
         settings.terms_text.replace("{bot}", escape(settings.bot_name))
-        .replace("{rate}", str(runtime.star_rate))
+        .replace("{rate}", format_usd(runtime.star_rate * REQUEST_CREDIT_CENTS))
+        .replace("{text_cost}", format_usd(TEXT_COST_CENTS))
+        .replace("{image_cost}", format_usd(IMAGE_COST_CENTS))
     )
 
 
@@ -98,11 +115,11 @@ def render_support(settings: Settings) -> str:
     return settings.support_text.replace("{contact}", contact)
 
 
-def buy_kb(runtime: Runtime, settings: Settings) -> InlineKeyboardMarkup:
+def buy_kb(runtime: Runtime, settings: Settings, lang: str = "ru") -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton(
-                text=f"{requests} запросов — {stars} ⭐",
+                text=f"{format_usd(requests * REQUEST_CREDIT_CENTS)} — {stars} ⭐",
                 callback_data=f"pay:buy:{requests}:{stars}",
             )
         ]
@@ -121,20 +138,20 @@ def buy_kb(runtime: Runtime, settings: Settings) -> InlineKeyboardMarkup:
                 0,
                 [
                     InlineKeyboardButton(
-                        text="💎 Поддержать автора", web_app=WebAppInfo(url=url)
+                        text=t(lang, "menu.donate"), web_app=WebAppInfo(url=url)
                     )
                 ],
             )
     rows.append(
-        [InlineKeyboardButton(text="✏️ Своё количество звёзд", callback_data="pay:custom")]
+        [InlineKeyboardButton(text=t(lang, "pay.custom_button"), callback_data="pay:custom")]
     )
     rows.append(
         [
-            InlineKeyboardButton(text="📄 Условия", callback_data="pay:terms"),
-            InlineKeyboardButton(text="✉️ Поддержка", callback_data="pay:support"),
+            InlineKeyboardButton(text=t(lang, "menu.terms"), callback_data="pay:terms"),
+            InlineKeyboardButton(text=t(lang, "menu.support"), callback_data="pay:support"),
         ]
     )
-    rows.append([InlineKeyboardButton(text="☰ Меню", callback_data="menu:home")])
+    rows.append([InlineKeyboardButton(text=t(lang, "menu.home"), callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -142,57 +159,45 @@ async def render_buy(
     store: Store, settings: Settings, user_id: int
 ) -> tuple[str, InlineKeyboardMarkup]:
     runtime = await load_runtime(store, settings)
-    bonus = await store.bonus_requests(user_id)
+    lang = normalize_lang(await store.get_lang(user_id) or settings.default_lang)
+    balance = await store.wallet_balance(user_id)
     packages = "\n".join(
-        f"• <b>{requests}</b> запросов — <b>{stars}</b> ⭐"
+        f"• <b>{format_usd(requests * REQUEST_CREDIT_CENTS)}</b> — <b>{stars}</b> ⭐"
         for requests, stars in runtime.star_packages
     )
-    support_note = (
-        "\n💎 Можно поддержать автора токеном <b>GRAM</b> — кнопка ниже.\n"
-        if settings.support_ready
-        else ""
+    text = t(
+        lang, "pay.menu", balance=format_usd(balance), packages=packages,
+        rate=format_usd(runtime.star_rate * REQUEST_CREDIT_CENTS),
+        minimum=MIN_STARS, maximum=MAX_STARS,
+        text_cost=format_usd(TEXT_COST_CENTS), image_cost=format_usd(IMAGE_COST_CENTS),
     )
-    text = (
-        "⭐ <b>Пополнение запросов</b>\n\n"
-        f"Твой запас: <b>{bonus}</b> дополнительных запросов.\n\n"
-        "Готовые наборы (выгоднее курса):\n"
-        f"{packages}\n\n"
-        f"Или своя сумма: <b>1 ⭐ = {runtime.star_rate} запросов</b> "
-        f"(от {MIN_STARS} до {MAX_STARS} ⭐).\n"
-        f"{support_note}\n"
-        "Купленные запросы не сгорают и тратятся только после дневного лимита. "
-        "Оплата проходит внутри Telegram — карта не нужна.\n\n"
-        "<i>Оплачивая, ты принимаешь условия покупки.</i>"
-    )
-    return text, buy_kb(runtime, settings)
+    return text, buy_kb(runtime, settings, lang)
 
 
 async def send_stars_invoice(
-    bot: Bot, chat_id: int, requests: int, stars: int, settings: Settings
+    bot: Bot, chat_id: int, requests: int, stars: int, settings: Settings, lang: str = "ru"
 ) -> None:
+    amount = format_usd(requests * REQUEST_CREDIT_CENTS)
     await bot.send_invoice(
         chat_id=chat_id,
-        title=f"{requests} запросов к {settings.bot_name}",
-        description=(
-            f"{requests} дополнительных запросов за {stars} ⭐. "
-            "Не сгорают, тратятся после дневного лимита."
-        ),
+        title=t(lang, "pay.invoice_title", amount=amount, bot=settings.bot_name)[:32],
+        description=t(lang, "pay.invoice_desc", amount=amount, stars=stars),
         payload=f"{PAYLOAD_PREFIX}:{requests}:{stars}",
         currency="XTR",
-        prices=[LabeledPrice(label=f"{requests} запросов", amount=stars)],
+        prices=[LabeledPrice(label=amount, amount=stars)],
         provider_token="",
     )
 
 
 async def send_model_invoice(
-    bot: Bot, chat_id: int, item: model_catalog.ModelInfo, settings: Settings
+    bot: Bot, chat_id: int, item: model_catalog.ModelInfo, settings: Settings, lang: str = "ru"
 ) -> None:
     await bot.send_invoice(
         chat_id=chat_id,
-        title=f"Модель {item.title} в {settings.bot_name}",
-        description=(
-            f"Разовое открытие модели {item.title} за {item.stars} ⭐. "
-            "После оплаты она сразу станет активной — без подписки и без доплат за запросы."
+        title=f"{item.title} · {settings.bot_name}"[:32],
+        description=t(
+            lang, "pay.model_desc", model=item.title, stars=item.stars,
+            cost=format_usd(TEXT_COST_CENTS),
         ),
         payload=f"{MODEL_PREFIX}:{item.id}:{item.stars}",
         currency="XTR",
@@ -210,7 +215,8 @@ async def cmd_buy(message: Message, bot: Bot, store: Store, settings: Settings) 
     await store.ensure_user(user.id, user.username, user.first_name)
 
     if not settings.payments_enabled:
-        await message.reply("Пополнение сейчас отключено. Дневной лимит обновится в полночь по UTC.")
+        lang = normalize_lang(await store.get_lang(user.id) or settings.default_lang)
+        await message.reply(t(lang, "pay.disabled"))
         return
 
     text, kb = await render_buy(store, settings, user.id)
@@ -250,18 +256,23 @@ async def cb_back(call: CallbackQuery, store: Store, settings: Settings) -> None
 @router.callback_query(F.data == "pay:terms")
 async def cb_terms(call: CallbackQuery, store: Store, settings: Settings) -> None:
     runtime = await load_runtime(store, settings)
+    lang = normalize_lang(await store.get_lang(call.from_user.id) or settings.default_lang)
     kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="⬅️ К покупке", callback_data="pay:back")]]
+        inline_keyboard=[[InlineKeyboardButton(text=t(lang, "btn.back"), callback_data="pay:back")]]
     )
     with contextlib.suppress(TelegramAPIError):
-        await call.message.edit_text(render_terms(settings, runtime), reply_markup=kb)
+        await call.message.edit_text(render_terms(settings, runtime, lang), reply_markup=kb)
     await call.answer()
 
 
 @router.message(Command("terms"))
 async def cmd_terms(message: Message, store: Store, settings: Settings) -> None:
     runtime = await load_runtime(store, settings)
-    await message.answer(render_terms(settings, runtime))
+    lang = (
+        normalize_lang(await store.get_lang(message.from_user.id) or settings.default_lang)
+        if message.from_user else normalize_lang(settings.default_lang)
+    )
+    await message.answer(render_terms(settings, runtime, lang))
 
 
 # --------------------------------------------------------------------------- наборы
@@ -289,7 +300,8 @@ async def cb_buy(call: CallbackQuery, bot: Bot, store: Store, settings: Settings
         return
 
     try:
-        await send_stars_invoice(bot, call.from_user.id, requests, stars, settings)
+        lang = normalize_lang(await store.get_lang(call.from_user.id) or settings.default_lang)
+        await send_stars_invoice(bot, call.from_user.id, requests, stars, settings, lang)
     except TelegramAPIError as exc:
         log.warning("Не удалось выставить счёт %s: %s", call.from_user.id, exc)
         await call.answer("Не смог выставить счёт. Напиши мне в личку /buy", show_alert=True)
@@ -311,12 +323,11 @@ async def cb_custom(call: CallbackQuery, store: Store, settings: Settings, state
 
     runtime = await load_runtime(store, settings)
     await state.set_state(Purchase.custom_stars)
-    await call.message.answer(
-        "✏️ <b>Своё количество звёзд</b>\n\n"
-        f"Сколько звёзд потратить? От <b>{MIN_STARS}</b> до <b>{MAX_STARS}</b>.\n"
-        f"Курс: 1 ⭐ = {runtime.star_rate} запросов.\n\n"
-        "Пришли число звёзд, например <code>40</code>."
-    )
+    lang = normalize_lang(await store.get_lang(call.from_user.id) or settings.default_lang)
+    await call.message.answer(t(
+        lang, "pay.custom", minimum=MIN_STARS, maximum=MAX_STARS,
+        rate=format_usd(runtime.star_rate * REQUEST_CREDIT_CENTS),
+    ))
     await call.answer()
 
 
@@ -346,7 +357,8 @@ async def on_custom_stars(
     requests = requests_for_stars(stars, runtime)
     await state.clear()
     try:
-        await send_stars_invoice(bot, message.chat.id, requests, stars, settings)
+        lang = normalize_lang(await store.get_lang(message.from_user.id) or settings.default_lang)
+        await send_stars_invoice(bot, message.chat.id, requests, stars, settings, lang)
     except TelegramAPIError as exc:
         log.warning("Не удалось выставить счёт на %s звёзд: %s", stars, exc)
         await message.answer("Не смог выставить счёт. Попробуй ещё раз через /buy.")
@@ -384,6 +396,7 @@ async def on_paid(message: Message, bot: Bot, store: Store, settings: Settings) 
     payment = message.successful_payment
     if user is None or payment is None:
         return
+    lang = normalize_lang(await store.get_lang(user.id) or settings.default_lang)
 
     model = parse_model_payload(payment.invoice_payload)
     if not model:
@@ -435,12 +448,9 @@ async def on_paid(message: Message, bot: Bot, store: Store, settings: Settings) 
                 model_id,
                 payment.total_amount,
             )
-            await message.answer(
-                f"🧠 <b>Модель открыта!</b>\n\n"
-                f"Теперь отвечает: <b>{escape(title)}</b>\n"
-                "Оплата разовая — модель останется у тебя.\n\n"
-                "Сменить модель — /model. Вопросы по оплате — /paysupport."
-            )
+            await message.answer(t(
+                lang, "pay.model_paid", model=escape(title), cost=format_usd(TEXT_COST_CENTS)
+            ))
             await notify_admins(
                 bot,
                 f"🧠 <b>Покупка модели</b>\n"
@@ -450,17 +460,9 @@ async def on_paid(message: Message, bot: Bot, store: Store, settings: Settings) 
                 settings,
             )
         else:
-            # Telegram повторил апдейт, а доступ мог не сохраниться (сбой между
-            # записью платежа и выдачей). Довыдаём модель, если её ещё нет.
-            if not await store.has_model_access(user.id, model_id):
-                await store.grant_model(user.id, model_id)
-                await store.set_model(user.id, model_id)
-                await message.answer(
-                    f"✅ Оплата подтверждена — доступ к модели "
-                    f"<b>{escape(title)}</b> восстановлен."
-                )
-            else:
-                await message.answer("✅ Эта оплата уже учтена. Модель уже открыта — /model.")
+            # Повтор старого successful_payment не должен вернуть доступ после
+            # возврата Stars. Без новой записи платежа модель повторно не выдаём.
+            await message.answer(t(lang, "pay.model_already"))
         return
 
     parsed = parse_payload(payment.invoice_payload)
@@ -475,29 +477,22 @@ async def on_paid(message: Message, bot: Bot, store: Store, settings: Settings) 
     credited = await store.record_payment(
         user.id, requests, stars, payment.telegram_payment_charge_id
     )
-    balance = await store.bonus_requests(user.id)
+    balance = format_usd(await store.wallet_balance(user.id))
+    amount = format_usd(requests * REQUEST_CREDIT_CENTS)
 
     if credited:
-        log.info("Оплата Stars: %s купил %s запросов за %s звёзд", user.id, requests, stars)
-        await message.answer(
-            f"✅ <b>Оплата получена!</b>\n\n"
-            f"Начислено: <b>+{requests}</b> запросов\n"
-            f"Твой запас: <b>{balance}</b>\n\n"
-            "Спасибо за поддержку! Запросы тратятся после дневного лимита.\n"
-            "Вопросы по оплате — /paysupport."
-        )
+        log.info("Оплата Stars: %s пополнил баланс на %s за %s звёзд", user.id, amount, stars)
+        await message.answer(t(lang, "pay.paid", amount=amount, balance=balance))
         await notify_admins(
             bot,
             f"💰 <b>Покупка</b>\n"
             f"Пользователь: {escape(user.full_name)} (<code>{user.id}</code>)\n"
-            f"Пакет: {requests} запросов за {stars} ⭐",
+            f"Внутренний кредит: {amount} за {stars} ⭐",
             store,
             settings,
         )
     else:
-        await message.answer(
-            f"✅ Эта оплата уже учтена. Твой запас: <b>{balance}</b> запросов."
-        )
+        await message.answer(t(lang, "pay.already", balance=balance))
 
 
 async def notify_admins(bot: Bot, text: str, store: Store, settings: Settings) -> None:

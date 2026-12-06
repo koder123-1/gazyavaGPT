@@ -14,16 +14,14 @@ from config import (
 from store import Store
 
 EDITABLE = {
-    "daily_limit": "Лимит сообщений в день",
     "max_context": "Глубина контекста",
     "ai_provider": "Провайдер ИИ",
     "ai_fallback_provider": "Резервные провайдеры",
     "ai_model": "Модель ИИ",
     "ai_vision_model": "Модель для изображений",
     "system_prompt": "Системный промпт",
-    "star_packages": "Тарифы: запросы за звёзды",
-    "star_rate": "Курс: запросов за 1 звезду",
-    "image_daily_limit": "Бесплатных картинок в день",
+    "star_packages": "Тарифы: центы за Stars",
+    "star_rate": "Курс: центов за 1 ⭐",
     "required_channel": "Канал обязательной подписки",
     "required_channel_url": "Ссылка на канал подписки",
 }
