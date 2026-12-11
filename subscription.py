@@ -459,7 +459,7 @@ class SubscriptionMiddleware(BaseMiddleware):
 
     @staticmethod
     async def _exempt(user_id: int, settings: Settings, store: Store) -> bool:
-        if settings.owner_id and user_id == settings.owner_id:
+        if settings.is_owner(user_id):
             return True
         if user_id in settings.admin_ids:
             return True

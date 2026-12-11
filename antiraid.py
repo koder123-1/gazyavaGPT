@@ -218,7 +218,7 @@ async def on_join(
     if event.chat.type not in {"group", "supergroup"}:
         return
     member = event.new_chat_member.user
-    if member.is_bot:
+    if member.is_bot or settings.is_owner(member.id):
         return
     chat_id = event.chat.id
 

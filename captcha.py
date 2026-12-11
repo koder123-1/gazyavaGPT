@@ -182,7 +182,7 @@ async def on_join(event: ChatMemberUpdated, bot: Bot, store: Store, settings: Se
     if event.chat.type not in {"group", "supergroup"}:
         return
     member = event.new_chat_member.user
-    if member.is_bot:
+    if member.is_bot or settings.is_owner(member.id):
         return
     if await _captcha_off(store, event.chat.id):
         return
@@ -245,7 +245,10 @@ async def cmd_captcha(message: Message, bot: Bot, store: Store, settings: Settin
         await message.answer(t(lang, "captcha.private"))
         return
     user = message.from_user
-    if user is None or not await _is_chat_admin(bot, message.chat.id, user.id):
+    if user is None or (
+        not settings.is_owner(user.id)
+        and not await _is_chat_admin(bot, message.chat.id, user.id)
+    ):
         await message.answer(t(lang, "captcha.admin_only"))
         return
     arg = (message.text or "").split(maxsplit=1)
@@ -283,12 +286,18 @@ class CaptchaMiddleware(BaseMiddleware):
             return await handler(event, data)
         if (event.chat.id, user.id) not in _pending:
             return await handler(event, data)
+        settings: Settings | None = data.get("settings")
+        if settings is not None and settings.is_owner(user.id):
+            await data["store"].delete_setting(_key(event.chat.id, user.id))
+            _pending.discard((event.chat.id, user.id))
+            await _release(data["bot"], event.chat.id, user.id)
+            return await handler(event, data)
         with contextlib.suppress(TelegramAPIError):
             await event.delete()
         return None
 
 
-async def sweep(bot: Bot, store: Store) -> int:
+async def sweep(bot: Bot, store: Store, settings: Settings | None = None) -> int:
     """Кикает тех, кто не нажал кнопку вовремя. Возвращает число киков."""
     now = int(time.time())
     rows = await store.settings_with_prefix(PREFIX)
@@ -299,6 +308,11 @@ async def sweep(bot: Bot, store: Store) -> int:
             await store.delete_setting(key)
             continue
         chat_id, user_id = parsed
+        if settings is not None and settings.is_owner(user_id):
+            _pending.discard((chat_id, user_id))
+            await store.delete_setting(key)
+            await _release(bot, chat_id, user_id)
+            continue
         try:
             deadline = int(value)
         except (TypeError, ValueError):
@@ -314,10 +328,12 @@ async def sweep(bot: Bot, store: Store) -> int:
     return kicked
 
 
-async def _loop(bot: Bot, store: Store, interval: float = 45.0) -> None:
+async def _loop(
+    bot: Bot, store: Store, interval: float = 45.0, *, settings: Settings | None = None
+) -> None:
     while True:
         try:
-            await sweep(bot, store)
+            await sweep(bot, store, settings)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — цикл не должен умирать
@@ -328,10 +344,10 @@ async def _loop(bot: Bot, store: Store, interval: float = 45.0) -> None:
 _task: asyncio.Task | None = None
 
 
-def start_loop(bot: Bot, store: Store) -> None:
+def start_loop(bot: Bot, store: Store, settings: Settings | None = None) -> None:
     global _task
     if _task is None or _task.done():
-        _task = asyncio.create_task(_loop(bot, store))
+        _task = asyncio.create_task(_loop(bot, store, settings=settings))
 
 
 async def stop_loop() -> None:

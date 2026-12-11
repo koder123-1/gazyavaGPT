@@ -1,6 +1,6 @@
 """Алерты админам в Telegram: ошибки ИИ, вебхука, БД и анти-рейд.
 
-Получатель — `ALERT_CHAT_ID`, иначе `OWNER_ID`, иначе первый ID из `ADMIN_IDS`.
+Получатель — `ALERT_CHAT_ID`, иначе `OWNER_ID`, совладелец или первый `ADMIN_IDS`.
 Повторные срабатывания одного и того же ключа внутри `ALERT_COOLDOWN` не
 спамят: они копятся и уходят одним сообщением с пометкой «повторялось N раз».
 """
@@ -61,6 +61,8 @@ def target_id(settings: Settings) -> int:
         return int(settings.alert_chat_id)
     if settings.owner_id:
         return int(settings.owner_id)
+    if settings.all_owner_ids:
+        return min(settings.all_owner_ids)
     ids = sorted(settings.admin_ids)
     return int(ids[0]) if ids else 0
 

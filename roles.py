@@ -1,6 +1,6 @@
 """Роли и права: владелец, гл. админ, админ, саппорт.
 
-Владелец задаётся `OWNER_ID` и не меняется из бота. Остальные роли хранятся в БД
+Владельцы задаются `OWNER_ID`/`OWNER_IDS` и не меняются из бота. Остальные роли хранятся в БД
 и перекрывают `ADMIN_IDS` из окружения. Гл. админ может почти всё, что владелец,
 кроме управления владельцем и другими гл. админами.
 """
@@ -33,13 +33,13 @@ TITLES = {
 }
 
 HINTS = {
-    ROLE_OWNER: "полный доступ, назначается только через OWNER_ID",
+    ROLE_OWNER: "полный доступ, назначается только через OWNER_ID / OWNER_IDS",
     ROLE_HEAD_ADMIN: "почти все права владельца: админка, роли, платежи, тикеты",
     ROLE_ADMIN: "админка, пользователи, рассылка, настройки, платежи",
     ROLE_SUPPORT: "тикеты поддержки: читает и отвечает, закрывает обращения",
 }
 
-# Роли, которые можно выдать из бота. Владелец — только через OWNER_ID.
+# Роли, которые можно выдать из бота. Владельцы — только через env.
 ASSIGNABLE = (ROLE_HEAD_ADMIN, ROLE_ADMIN, ROLE_SUPPORT)
 
 
@@ -64,8 +64,8 @@ def can_manage_roles(role: str | None) -> bool:
 
 
 async def resolve_role(user_id: int, settings: Settings, store: Store) -> str | None:
-    """Владелец из env > роль из БД > ADMIN_IDS из env > None."""
-    if settings.owner_id and user_id == settings.owner_id:
+    """Любой владелец из env > роль из БД > ADMIN_IDS из env > None."""
+    if settings.is_owner(user_id):
         return ROLE_OWNER
     stored = await store.get_role(user_id)
     if stored in RANKS and stored != ROLE_OWNER:
@@ -83,17 +83,17 @@ async def resolve_role(user_id: int, settings: Settings, store: Store) -> str | 
 async def staff_ids(
     store: Store, settings: Settings, min_role: str = ROLE_SUPPORT
 ) -> list[int]:
-    """Кому присылать уведомления: владелец, роли из БД и ADMIN_IDS."""
+    """Кому присылать уведомления: все владельцы, роли из БД и ADMIN_IDS."""
     needed = RANKS[min_role]
-    ids = {row["user_id"] for row in await store.list_roles() if rank(row["role"]) >= needed}
+    ids = {row["user_id"] for row in await store.list_roles()
+           if row["role"] in ASSIGNABLE and rank(row["role"]) >= needed}
     if needed <= RANKS[ROLE_ADMIN]:
         ids |= set(settings.admin_ids)
-    if settings.owner_id:
-        ids.add(settings.owner_id)
+    ids |= settings.all_owner_ids
     # Забаненные сотрудники не должны получать тикеты и платежи.
     result: list[int] = []
     for user_id in sorted(ids):
-        if await store.is_banned(user_id):
+        if not settings.is_owner(user_id) and await store.is_banned(user_id):
             continue
         result.append(user_id)
     return result
@@ -111,8 +111,8 @@ def can_assign(
     """Проверяет, может ли actor выдать/снять роль target. Возвращает (можно, причина)."""
     if not can_manage_roles(actor_role):
         return False, "Управлять ролями могут только владелец и гл. админ."
-    if settings.owner_id and target_id == settings.owner_id:
-        return False, "Роль владельца менять нельзя — она задаётся через OWNER_ID."
+    if settings.is_owner(target_id):
+        return False, "Роль владельца менять нельзя — она задаётся через OWNER_ID / OWNER_IDS."
     if target_id in settings.admin_ids and rank(actor_role) < RANKS[ROLE_OWNER]:
         return False, "ADMIN_IDS из настроек Render может менять только владелец."
     if target_id == actor_id:

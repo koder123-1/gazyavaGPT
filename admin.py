@@ -651,18 +651,19 @@ async def render_settings(
 async def render_roles(
     store: Store, settings: Settings, actor_role: str | None
 ) -> tuple[str, InlineKeyboardMarkup]:
-    rows = await store.list_roles()
+    rows = [row for row in await store.list_roles() if not settings.is_owner(row["user_id"])]
     lines = [
         "👑 <b>Роли</b>\n",
-        "👑 <b>Владелец</b> — полный доступ, задаётся только через <code>OWNER_ID</code>.",
+        "👑 <b>Владельцы</b> — одинаковый полный доступ, задаются через <code>OWNER_ID</code> / <code>OWNER_IDS</code>.",
         "👑 <b>Гл. админ</b> — почти всё, что владелец: админка, роли, платежи, тикеты.",
         "🛡 <b>Админ</b> — админка, пользователи, рассылка, настройки, платежи.",
         "🎫 <b>Саппорт</b> — только тикеты поддержки.\n",
     ]
-    if settings.owner_id:
-        lines.append(f"👑 Владелец: <code>{settings.owner_id}</code>")
+    if settings.all_owner_ids:
+        for user_id in sorted(settings.all_owner_ids):
+            lines.append(f"👑 Владелец: <code>{user_id}</code>")
     else:
-        lines.append("👑 Владелец: <b>не задан</b> — добавь <code>OWNER_ID</code> в env.")
+        lines.append("👑 Владелец: <b>не задан</b> — добавь <code>OWNER_ID</code> или <code>OWNER_IDS</code> в env.")
 
     buttons: list[list[InlineKeyboardButton]] = []
     if rows:
@@ -685,7 +686,7 @@ async def render_roles(
         lines.append("\nРолей из бота пока нет: работают только владелец и <code>ADMIN_IDS</code>.")
 
     db_ids = {row["user_id"] for row in rows}
-    env_admins = sorted(set(settings.admin_ids) - db_ids - {settings.owner_id})
+    env_admins = sorted(set(settings.admin_ids) - db_ids - settings.all_owner_ids)
     if env_admins:
         lines.append("\n<b>Админы из ADMIN_IDS</b> (роль в БД не задана)")
         for user_id in env_admins:
@@ -721,8 +722,8 @@ async def render_role_card(
     if card:
         name = card.get("username") or card.get("first_name") or str(target_id)
 
-    if settings.owner_id and target_id == settings.owner_id:
-        source = "OWNER_ID — не меняется из бота"
+    if settings.is_owner(target_id):
+        source = "OWNER_ID / OWNER_IDS — не меняется из бота"
     elif stored:
         source = "роль в БД"
         if target_id in settings.admin_ids:
@@ -782,7 +783,7 @@ async def render_role_card(
                 ]
             )
     lines.append(
-        "\n<i>Гл. админа и владельца меняет только владелец. Свою роль менять нельзя.</i>"
+        "\n<i>Гл. админа назначает владелец. Владельцы задаются только в env. Свою роль менять нельзя.</i>"
     )
     buttons.append([InlineKeyboardButton(text="⬅️ К ролям", callback_data="adm:roles")])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -1394,7 +1395,7 @@ async def cb_ban(call: CallbackQuery, store: Store, settings: Settings) -> None:
         return
     actor_role = await resolve_role(actor_id, settings, store)
     target_role = await resolve_role(user_id, settings, store)
-    if settings.owner_id and user_id == settings.owner_id:
+    if settings.is_owner(user_id):
         await call.answer("Владельца забанить нельзя 👑", show_alert=True)
         return
     if rank(target_role) >= rank(actor_role):
@@ -1440,7 +1441,7 @@ async def cmd_ban(message: Message, store: Store, settings: Settings) -> None:
     actor_id = message.from_user.id if message.from_user else 0
     actor_role = await resolve_role(actor_id, settings, store)
     target_role = await resolve_role(user_id, settings, store)
-    if settings.owner_id and user_id == settings.owner_id:
+    if settings.is_owner(user_id):
         await message.answer("Владельца забанить нельзя 👑")
         return
     if rank(target_role) >= rank(actor_role):
@@ -2287,9 +2288,7 @@ async def cb_fun_wheel(
     call: CallbackQuery, bot: Bot, store: Store, settings: Settings
 ) -> None:
     candidates = await store.user_ids(only_active=True)
-    staff = set(settings.admin_ids) | set(await store.role_ids())
-    if settings.owner_id:
-        staff.add(settings.owner_id)
+    staff = set(settings.admin_ids) | set(await store.role_ids()) | settings.all_owner_ids
     regular = [uid for uid in candidates if uid not in staff]
     candidates = regular or candidates
     if not candidates:

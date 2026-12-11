@@ -174,7 +174,7 @@ async def _auth(
     if data is None:
         return None, web.json_response({"error": "unauthorized"}, status=401)
     store: Store = request.app["miniapp_store"]
-    if await store.is_banned(data["user"]["id"]):
+    if not settings.is_owner(data["user"]["id"]) and await store.is_banned(data["user"]["id"]):
         return None, web.json_response({"error": "banned"}, status=403)
     return data, None
 
@@ -184,6 +184,8 @@ async def _gate(request: web.Request, user_id: int) -> web.Response | None:
     settings: Settings = request.app["miniapp_settings"]
     store: Store = request.app["miniapp_store"]
     bot: Bot = request.app["miniapp_bot"]
+    if settings.is_owner(user_id):
+        return None
     channel, url = await current_channel(store, settings)
     if not channel:
         return None
@@ -1619,7 +1621,7 @@ async def api_admin(request: web.Request) -> web.Response:
                 return _admin_fail("Нужен числовой ID пользователя.")
             if target == user_id:
                 return _admin_fail("Себя забанить нельзя 🙂")
-            if settings.owner_id and target == settings.owner_id:
+            if settings.is_owner(target):
                 return _admin_fail("Владельца забанить нельзя 👑")
             target_role = await resolve_role(target, settings, store)
             if rank(target_role) >= rank(role):
@@ -1669,6 +1671,9 @@ async def api_admin(request: web.Request) -> web.Response:
             target = _as_int(body.get("id"))
             if target is None:
                 return _admin_fail("Нужен числовой ID пользователя.")
+            target_role = await resolve_role(target, settings, store)
+            if target != user_id and rank(target_role) >= rank(role):
+                return _admin_fail("Нельзя чистить контекст равному или старшему по роли.")
             await store.reset(target)
             return _admin_json(
                 {
@@ -2003,12 +2008,13 @@ async def api_admin(request: web.Request) -> web.Response:
             )
 
         if op == "roles":
-            rows = await store.list_roles()
+            rows = [row for row in await store.list_roles() if not settings.is_owner(row["user_id"])]
             return _admin_json(
                 {
                     "ok": True,
                     "can_manage": _can_manage_roles(role),
                     "owner_id": settings.owner_id or 0,
+                    "owner_ids": sorted(settings.all_owner_ids),
                     "items": [
                         {
                             "user_id": int(row["user_id"]),
@@ -2019,7 +2025,7 @@ async def api_admin(request: web.Request) -> web.Response:
                         for row in rows
                     ],
                     "env_admins": sorted(
-                        set(settings.admin_ids) - {row["user_id"] for row in rows}
+                        set(settings.admin_ids) - {row["user_id"] for row in rows} - settings.all_owner_ids
                     ),
                     "assignable": [
                         {"role": item, "title": _role_title(item)}
@@ -2063,7 +2069,7 @@ async def api_admin(request: web.Request) -> web.Response:
                         "role_title": _role_title(current),
                         "stored": bool(await store.get_role(target)),
                         "from_env": target in settings.admin_ids,
-                        "owner": bool(settings.owner_id and target == settings.owner_id),
+                        "owner": settings.is_owner(target),
                     },
                     "assignable": options,
                     "can_manage": _can_manage_roles(role),

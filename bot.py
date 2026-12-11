@@ -209,7 +209,7 @@ async def on_startup(
     autopost.start_loop(bot, store, settings)
     channelkit.start_loop(bot, store)
     reminders.start_loop(bot, store, settings)
-    captcha.start_loop(bot, store)
+    captcha.start_loop(bot, store, settings)
     antiraid.start_loop(bot, store, settings)
     keepalive.start_loop(settings)
     providerhealth.start_loop(settings)
@@ -254,13 +254,13 @@ async def on_startup(
 
     if not ai.configured:
         log.error("AI_API_KEY не задан — бот ответит пользователям, что ИИ не настроен")
-    if not settings.admin_ids and not settings.owner_id:
+    if not settings.admin_ids and not settings.all_owner_ids:
         log.warning(
-            "ADMIN_IDS и OWNER_ID не заданы — админки и ролей не будет ни у кого"
+            "ADMIN_IDS и OWNER_ID / OWNER_IDS не заданы — админки и ролей не будет ни у кого"
         )
-    if not settings.owner_id:
+    if not settings.all_owner_ids:
         log.warning(
-            "OWNER_ID не задан — управлять ролями некому. Добавь свой Telegram ID."
+            "OWNER_ID / OWNER_IDS не заданы — управлять ролями некому. Добавь свой Telegram ID."
         )
 
     if settings.use_webhook:
@@ -282,10 +282,11 @@ async def on_startup(
     runtime = await load_runtime(store, settings)
     # Провайдера могли переключить из админки: применяем до первого запроса.
     await ai.use_provider(runtime.provider, runtime.fallback)
-    if not await probe_channel(bot, runtime.required_channel) and settings.owner_id:
+    owner = settings.owner_id or min(settings.all_owner_ids, default=0)
+    if not await probe_channel(bot, runtime.required_channel) and owner:
         with contextlib.suppress(TelegramAPIError):
             await bot.send_message(
-                settings.owner_id,
+                owner,
                 "⚠️ <b>Подписка на канал не проверяется</b>\n\n"
                 f"Бот не может посмотреть участников {escape(runtime.required_channel or 'канала')}. "
                 "Добавь бота в администраторы канала — и гейт заработает. "

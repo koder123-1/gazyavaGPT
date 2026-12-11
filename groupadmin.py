@@ -330,10 +330,12 @@ class MutedMiddleware(BaseMiddleware):
             return await handler(event, data)
         chat = event.chat
         user = event.from_user
+        settings: Settings | None = data.get("settings")
         if (
             chat.type not in {"group", "supergroup"}
             or user is None
             or user.is_bot
+            or (settings is not None and settings.is_owner(user.id))
             or mute_seconds_left(chat.id, user.id) <= 0
         ):
             return await handler(event, data)
@@ -420,6 +422,9 @@ async def _moderate(
     if target is None:
         return
     target_id, name = target
+    if action in {"warn", "mute", "kick", "ban"} and settings.is_owner(target_id):
+        await message.reply(t(lang, "group.only_admins"))
+        return
     # Каналы и анонимные админы не бывают «участниками»: Telegram вернёт
     # invalid user_id. Для назначения/снятия админки нужен живой пользователь.
     if action in {"promote", "demote"} and target_id <= 0:

@@ -244,6 +244,7 @@ class Settings:
     max_context: int = 12
     admin_ids: frozenset[int] = field(default_factory=frozenset)
     owner_id: int = 0
+    owner_ids: frozenset[int] = field(default_factory=frozenset)
 
     welcome_text: str = DEFAULT_WELCOME
     rules_text: str = DEFAULT_RULES
@@ -325,6 +326,14 @@ class Settings:
     file_max_pdf_pages: int = 60
 
     @property
+    def all_owner_ids(self) -> frozenset[int]:
+        """OWNER_ID сохраняет основного владельца, OWNER_IDS добавляет совладельцев."""
+        return self.owner_ids | (frozenset({self.owner_id}) if self.owner_id else frozenset())
+
+    def is_owner(self, user_id: int) -> bool:
+        return type(user_id) is int and user_id > 0 and user_id in self.all_owner_ids
+
+    @property
     def use_webhook(self) -> bool:
         return bool(self.base_url)
 
@@ -402,6 +411,17 @@ def _owner_id(raw: str) -> int:
     if not raw.isdigit():
         raise SystemExit(f"OWNER_ID: {raw!r} не похоже на Telegram ID (только цифры)")
     return int(raw)
+
+
+def _parse_owner_ids(raw: str) -> frozenset[int]:
+    ids: set[int] = set()
+    for chunk in re.split(r"[,;\s]+", raw.strip()):
+        if not chunk:
+            continue
+        if not re.fullmatch(r"[0-9]{1,19}", chunk) or not 0 < int(chunk) < 2**63:
+            raise SystemExit("OWNER_IDS: нужны положительные Telegram ID через запятую")
+        ids.add(int(chunk))
+    return frozenset(ids)
 
 
 def _list_env(name: str, default: str) -> tuple[str, ...]:
@@ -604,6 +624,7 @@ def load_settings() -> Settings:
         max_context=_int_env("MAX_CONTEXT", 12, minimum=0),
         admin_ids=_parse_admin_ids(os.getenv("ADMIN_IDS", "")),
         owner_id=_owner_id(os.getenv("OWNER_ID", "")),
+        owner_ids=_parse_owner_ids(os.getenv("OWNER_IDS", "")),
         welcome_text=os.getenv("WELCOME_TEXT", "").strip() or DEFAULT_WELCOME,
         rules_text=os.getenv("RULES_TEXT", "").strip() or DEFAULT_RULES,
         flood_limit=_int_env("FLOOD_LIMIT", 8, minimum=0),

@@ -2424,8 +2424,10 @@
       "</div>" +
 
       '<div class="card"><div class="row"><div class="row-title">Действия</div></div>' +
-      '<button class="btn ' + (u.banned ? "" : "secondary") + '" data-action="admin-user-ban" data-value="' +
-      (u.banned ? "0" : "1") + '">' + (u.banned ? "✅ Разбанить" : "🚫 Забанить") + "</button>" +
+      (card.role === "owner"
+        ? '<div class="muted">👑 Владелец защищён от блокировки.</div>'
+        : '<button class="btn ' + (u.banned ? "" : "secondary") + '" data-action="admin-user-ban" data-value="' +
+          (u.banned ? "0" : "1") + '">' + (u.banned ? "✅ Разбанить" : "🚫 Забанить") + "</button>") +
       '<button class="btn secondary" data-action="admin-user-reset">🧹 Сбросить контекст</button></div>' +
 
       '<div class="card"><div class="row"><div class="row-title">' + esc(t("wallet_grant")) + "</div></div>" +
@@ -2436,7 +2438,7 @@
       (card.can_manage_roles && roleChips
         ? '<div class="card"><div class="row"><div class="row-title">👑 Роль</div></div>' +
           '<div class="chips">' + roleChips + "</div>" +
-          (card.role
+          (card.role && card.role !== "owner"
             ? '<button class="btn secondary" data-action="admin-user-role-clear">Снять роль</button>'
             : "") + "</div>"
         : "") +
@@ -2551,25 +2553,34 @@
 
   function renderAdminRoles() {
     var d = state.adminData || {};
-    var rows = (d.items || []).map(function (r) {
+    var ownerIds = Array.isArray(d.owner_ids) ? d.owner_ids : (d.owner_id ? [d.owner_id] : []);
+    var ownerKeys = ownerIds.map(function (id) { return String(id); });
+    var owners = ownerIds.map(function (id) {
+      return '<div class="row"><div class="row-title">👑 Владелец</div>' +
+        '<div class="admin-count">ID ' + esc(id) + "</div></div>";
+    }).join("") || '<div class="empty">Владельцы не заданы</div>';
+    var rows = (d.items || []).filter(function (r) {
+      return ownerKeys.indexOf(String(r.user_id)) === -1;
+    }).map(function (r) {
       return '<div class="item"><div class="body"><b>' + esc(r.name) + "</b>" +
-        '<div class="when">' + esc(r.role_title) + " · ID " + r.user_id + "</div></div>" +
+        '<div class="when">' + esc(r.role_title) + " · ID " + esc(r.user_id) + "</div></div>" +
         '<button class="chip admin-danger" data-action="admin-role-clear" data-value="' +
-        r.user_id + '">Снять</button></div>';
+        esc(r.user_id) + '">Снять</button></div>';
     }).join("") || '<div class="empty">Ролей из бота пока нет</div>';
-    var env = (d.env_admins || []).map(function (id) {
-      return '<div class="item"><div class="body"><b>ID ' + id + "</b>" +
+    var env = (d.env_admins || []).filter(function (id) {
+      return ownerKeys.indexOf(String(id)) === -1;
+    }).map(function (id) {
+      return '<div class="item"><div class="body"><b>ID ' + esc(id) + "</b>" +
         '<div class="when">🛡 админ из ADMIN_IDS</div></div></div>';
     }).join("");
     var chips = (d.assignable || []).map(function (o) {
       return '<button class="chip" data-action="admin-role-grant" data-value="' +
-        o.role + '">' + esc(o.title) + "</button>";
+        esc(o.role) + '">' + esc(o.title) + "</button>";
     }).join("");
 
     view.innerHTML = adminHead("Роли") +
-      '<div class="card"><div class="row"><div class="row-title">👑 Владелец</div>' +
-      '<div class="admin-count">' + (d.owner_id || "не задан") + "</div></div>" +
-      '<div class="muted" style="margin-top:6px">Владелец задаётся только через OWNER_ID.</div></div>' +
+      '<h2>Владельцы</h2><div class="card">' + owners +
+      '<div class="muted" style="margin-top:6px">Все владельцы имеют полный доступ. Состав владельцев меняется только в настройках развёртывания: OWNER_ID и OWNER_IDS.</div></div>' +
       '<div class="card"><div class="row"><div class="row-title">➕ Выдать роль по ID</div></div>' +
       '<div class="field"><input class="input" id="admin-role-id" type="number" inputmode="numeric" placeholder="Telegram ID"></div>' +
       '<div class="chips">' + chips + "</div>" +
