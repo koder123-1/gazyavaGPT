@@ -10,8 +10,9 @@ from typing import Protocol
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from config import Settings
+from dbschema import schema_ready
 from billing import IMAGE_CREDIT_CENTS, REQUEST_CREDIT_CENTS, TEXT_COST_CENTS, validate_cents
-from wallet import MemoryWallet, PostgresWallet, migrate_wallets
+from wallet import MemoryWallet, PostgresWallet, WALLET_SCHEMA, backfill_wallets, migrate_wallets
 from referralstore import MemoryReferrals, PostgresReferrals, REFERRAL_SCHEMA, migrate_referrals
 
 log = logging.getLogger("store")
@@ -1341,10 +1342,23 @@ class PostgresStore(PostgresReferrals, PostgresWallet):
             kwargs["statement_cache_size"] = 0
 
         self._pool = await asyncpg.create_pool(self._dsn, **kwargs)
-        async with self._pool.acquire() as conn:
-            await conn.execute(SCHEMA)
-            await migrate_wallets(conn)
-            await migrate_referrals(conn)
+        try:
+            async with self._pool.acquire() as conn:
+                if await schema_ready(conn, SCHEMA + WALLET_SCHEMA):
+                    # Схема создана предыдущим деплоем. Не держим ALTER TABLE
+                    # блокировки пользователей, пока старый процесс отвечает.
+                    await backfill_wallets(conn)
+                    await conn.execute(
+                        "UPDATE payments SET credit_cents = CASE WHEN kind = 'requests' "
+                        "THEN requests::bigint ELSE 0 END WHERE credit_cents IS NULL"
+                    )
+                else:
+                    await conn.execute(SCHEMA)
+                    await migrate_wallets(conn)
+        except BaseException:
+            await self._pool.close()
+            self._pool = None
+            raise
         log.info("Postgres подключён, схема проверена")
 
     async def close(self) -> None:

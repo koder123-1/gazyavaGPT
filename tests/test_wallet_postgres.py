@@ -9,11 +9,13 @@ import ssl
 import unittest
 from contextlib import asynccontextmanager
 from uuid import uuid4
+from unittest.mock import AsyncMock, patch
 
 import asyncpg
 
 from store import PostgresStore, SCHEMA
-from wallet import migrate_wallets
+from dbschema import schema_ready
+from wallet import WALLET_SCHEMA, migrate_wallets
 
 
 class TransactionPool:
@@ -121,6 +123,17 @@ class PostgresWalletTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.store.wallet_snapshot(42))["spent_cents"], 0)
         await self.store.refund_image(42, image)
         self.assertEqual(await self.store.wallet_balance(42), 0)
+
+    async def test_restart_uses_existing_schema_and_keeps_the_spent_balance(self):
+        self.assertTrue(await schema_ready(self.conn, SCHEMA + WALLET_SCHEMA))
+        await self.store.ensure_user(42, "test", "Test")
+        await self.store.try_consume(42)
+        await self.store.spend_image(42)
+        with patch("asyncpg.create_pool", AsyncMock(return_value=self.store._pool)):
+            await self.store.start()
+        self.assertEqual(await self.store.wallet_balance(42), 4989)
+        await self.conn.execute("ALTER TABLE credit_wallets RENAME COLUMN debt_cents TO missing_debt")
+        self.assertFalse(await schema_ready(self.conn, SCHEMA + WALLET_SCHEMA))
 
 
 if __name__ == "__main__":

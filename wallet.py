@@ -267,6 +267,10 @@ CREATE INDEX IF NOT EXISTS credit_reservations_user_day_idx
 
 async def migrate_wallets(conn) -> None:
     await conn.execute(WALLET_SCHEMA)
+    await backfill_wallets(conn)
+
+
+async def backfill_wallets(conn) -> None:
     # Отдельный первичный ключ делает грант однократным: ни /start, ни рестарт,
     # ни повторный deploy не начисляют $50 ещё раз. Старые остатки сохраняются.
     await conn.execute(
